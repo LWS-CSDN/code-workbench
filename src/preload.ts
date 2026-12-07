@@ -1,12 +1,19 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { SendRequest, SendResult, WorkbenchEvent, WorkbenchState, WorkspaceResult } from './main.js';
 
 contextBridge.exposeInMainWorld('workbench', {
-  state: () => ipcRenderer.invoke('workbench:state'),
-  saveKey: (value: string) => ipcRenderer.invoke('workbench:key', value),
-  chooseFolder: () => ipcRenderer.invoke('workbench:folder'),
-  reset: () => ipcRenderer.invoke('workbench:reset'),
-  send: (value: string) => ipcRenderer.invoke('workbench:chat', value),
-  stop: () => ipcRenderer.invoke('workbench:stop'),
-  onChunk: (callback: (chunk: string) => void) => { ipcRenderer.on('workbench:chunk', (_event, chunk: string) => callback(chunk)); },
-  onStorageError: (callback: () => void) => { ipcRenderer.on('workbench:storage-error', () => callback()); },
+  state: (): Promise<WorkbenchState> => ipcRenderer.invoke('workbench:state'),
+  saveKey: (value: string): Promise<string> => ipcRenderer.invoke('workbench:key', value),
+  chooseFolder: (): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:folder'),
+  newSession: (): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:new'),
+  openSession: (id: string): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:open', id),
+  closeSession: (id: string): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:close', id),
+  send: (value: SendRequest): Promise<SendResult> => ipcRenderer.invoke('workbench:chat', value),
+  retrySave: (id: string): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:retry-save', id),
+  stop: (id: string): Promise<boolean> => ipcRenderer.invoke('workbench:stop', id),
+  onEvent: (callback: (event: WorkbenchEvent) => void) => {
+    const listener = (_event: IpcRendererEvent, payload: WorkbenchEvent) => callback(payload);
+    ipcRenderer.on('workbench:event', listener);
+    return () => ipcRenderer.removeListener('workbench:event', listener);
+  },
 });

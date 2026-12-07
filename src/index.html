@@ -6,58 +6,77 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Code Workbench</title>
 <link rel="stylesheet" href="style.css">
+<script defer src="markdown.js"></script>
 <script defer src="ui.js"></script>
 </head>
 <body>
-<aside class="sidebar" aria-label="工作台导航">
-  <div class="brand"><span class="logo" aria-hidden="true">&gt;_</span><div><strong>Code Workbench</strong><small>AI 编程工作台</small></div></div>
-  <div class="project_panel">
-    <div class="eyebrow">工作区</div>
-    <div class="project_name" id="project_name">未选择项目</div>
-    <div class="project_path" id="folder">选择本地文件夹开始</div>
-    <button id="choose" class="side_button" type="button"><span aria-hidden="true">↗</span> 选择项目</button>
-  </div>
-  <button id="reset" class="side_button" type="button" disabled><span aria-hidden="true">＋</span> 新对话</button>
-  <div class="sidebar_footer">
-    <button id="settings_toggle" class="side_button" type="button" aria-haspopup="dialog"><span aria-hidden="true">⚙</span> 设置</button>
-    <div class="connection"><span class="dot" id="credential_dot" aria-hidden="true"></span><span id="credential_state">未配置 API Key</span></div>
-  </div>
-</aside>
-<main class="workspace">
-  <header class="topbar"><div><div class="eyebrow">WORKSPACE</div><h1>AI 对话</h1></div><span class="badge">只读模式</span></header>
+<main id="workbench" class="workspace">
+  <header class="topbar">
+    <div class="brand" title="Code Workbench"><span class="logo" aria-hidden="true">&gt;_</span><strong>Code Workbench</strong></div>
+    <nav id="session_tabs" class="session_tabs" aria-label="打开的会话"></nav>
+    <div class="top_actions">
+      <button id="reset" class="icon_button" type="button" title="新对话" aria-label="新对话" disabled>＋</button>
+      <button id="history_toggle" type="button" aria-expanded="false" aria-controls="history">历史</button>
+      <button id="settings_toggle" class="icon_button" type="button" title="设置" aria-label="设置">⚙</button>
+    </div>
+    <section id="history" class="history" aria-labelledby="history_title" hidden>
+      <h2 id="history_title" tabindex="-1">会话历史</h2>
+      <div id="history_list"></div>
+    </section>
+  </header>
+  <header class="session_header">
+    <div class="session_heading">
+      <h1 id="active_title">AI 对话</h1>
+      <p id="folder">选择本地文件夹开始</p>
+    </div>
+    <button id="choose" type="button">选择项目</button>
+  </header>
   <div class="conversation" id="conversation">
     <section class="welcome" id="welcome" aria-labelledby="welcome_title">
       <span class="hero_icon" aria-hidden="true">&gt;_</span>
       <h2 id="welcome_title">从一个代码问题开始</h2>
-      <p>打开本地项目，让 AI 帮你读懂代码。不确定从哪开始？试试下面的提问。</p>
+      <p id="welcome_hint">选择本地项目，让 AI 帮你读懂代码。</p>
       <div class="suggestions">
         <button type="button" data-prompt="请梳理这个项目的目录结构，指出最值得先看的几个文件。"><strong>了解项目结构</strong><small>找到关键目录和入口</small></button>
         <button type="button" data-prompt="请阅读项目文档，告诉我如何在本地运行和测试这个项目。"><strong>了解如何运行</strong><small>整理启动和测试步骤</small></button>
       </div>
     </section>
     <section id="turns" aria-label="对话记录"></section>
+    <ul id="tool_activity" class="tool_activity" aria-label="本次回复的工具活动" hidden></ul>
   </div>
   <footer class="composer_area">
-    <p id="status" role="status"></p>
+    <p id="workspace_status" role="status" hidden></p>
+    <div class="status_row">
+      <p id="status" role="status"></p>
+      <button id="configure_key" type="button" hidden>配置 API Key</button>
+      <button id="retry_save" type="button" hidden>重试保存回复</button>
+    </div>
     <form id="composer">
-      <label for="prompt" class="sr_only">消息</label><textarea id="prompt" rows="3" maxlength="16000" placeholder="输入关于这个项目的问题…"></textarea>
+      <label for="prompt" class="sr_only">消息</label>
+      <textarea id="prompt" rows="3" maxlength="16000" placeholder="输入关于这个项目的问题…"></textarea>
       <div class="composer_toolbar"><span class="shortcut">Ctrl + Enter 发送</span><div class="actions"><button id="stop" type="button" disabled>停止</button><button id="send" class="primary" type="submit" disabled>发送 <span aria-hidden="true">↵</span></button></div></div>
     </form>
-    <p class="hint">相关项目内容会发送给 Anthropic，按 API 用量计费。应用不会修改文件或执行命令。</p>
+    <p class="hint">相关项目内容会发送给 Anthropic，按 API 用量计费。应用以只读模式运行。</p>
   </footer>
 </main>
-<dialog id="settings" aria-labelledby="settings_title">
-  <header class="settings_header"><div><div class="eyebrow">WORKBENCH</div><h2 id="settings_title">设置</h2></div><button class="close_button" id="settings_close" type="button" aria-label="关闭设置">×</button></header>
-  <section class="setting_group" aria-labelledby="connection_title">
-    <h3 id="connection_title">AI 连接</h3><label for="key">Anthropic API Key</label>
-    <div class="actions key_row"><input id="key" type="password" maxlength="520" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"><button class="primary" id="save_key" type="button">保存密钥</button></div>
-    <p id="key_state" role="status"></p>
-  </section>
-  <section class="setting_group" aria-labelledby="updates_title">
-    <h3 id="updates_title">软件更新</h3>
-    <p>当前版本：<span class="version" id="version">—</span></p>
-    <p>发布渠道：GitHub Releases。尚未绑定发布仓库，当前请手动安装新版 MSI。</p>
-  </section>
-</dialog>
+<main id="settings" class="settings" aria-labelledby="settings_title" hidden>
+  <header class="settings_header">
+    <button id="settings_close" type="button">← 返回会话</button>
+    <h1 id="settings_title" tabindex="-1">设置</h1>
+  </header>
+  <div class="settings_content">
+    <section class="setting_group" aria-labelledby="connection_title">
+      <h2 id="connection_title">AI 连接</h2>
+      <label for="key">Anthropic API Key</label>
+      <div class="key_row"><input id="key" type="password" maxlength="520" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"><button class="primary" id="save_key" type="button">保存密钥</button></div>
+      <p id="key_state" role="status"></p>
+    </section>
+    <section class="setting_group" aria-labelledby="about_title">
+      <h2 id="about_title">关于 Code Workbench</h2>
+      <p>当前版本 <span class="version" id="version">—</span></p>
+      <p>发布渠道为 GitHub Releases。请手动安装新版 MSI 更新应用。</p>
+    </section>
+  </div>
+</main>
 </body>
 </html>

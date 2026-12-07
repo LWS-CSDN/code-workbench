@@ -1,33 +1,65 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage } from 'electron';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { chatOptions, relayChat } from './chat.js';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, relative } from 'node:path';
+import { chatOptions, relayChat, type ToolEvent } from './chat.js';
+import { SessionStore, type Session, type Turn, type Workspace } from './session-store.js';
 
-type Turn = { role: 'user' | 'assistant'; text: string };
-type Session = { folder: string; session?: string; turns: Turn[] };
-const maxTurns = 100;
+export type RendererWorkspace = Omit<Workspace, 'history'> & {
+  history: Omit<Session, 'sdkSessionId'>[];
+  pendingIds: string[];
+};
+export type WorkspaceResult = { workspace: RendererWorkspace; error?: string };
+type TerminalOutcome = { id: string; requestId: number; message: string };
+export type WorkbenchState = { version: string; hasKey: boolean; workspace: RendererWorkspace; storageError?: string; busyId?: string; busyRequestId?: number; outcomes: TerminalOutcome[] };
+export type SendRequest = { id: string; text: string };
+export type SendResult = WorkspaceResult & { id?: string; committed: boolean };
+export type WorkbenchEvent = { id: string } & ({ kind: 'text'; text: string } | ToolEvent);
 
-void app.whenReady().then(async () => {
+const invalidRequest = '无效的请求参数。';
+const invalidSession = '找不到指定的会话。';
+const saveError = '无法保存本地对话历史，请检查应用数据目录。';
+const noFolder = '请先选择可访问的项目文件夹。';
+const stopped = '已停止。';
+
+function localId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.trim() === value;
+}
+
+function sendRequest(value: unknown): value is SendRequest {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    && Object.keys(value).length === 2 && Object.hasOwn(value, 'id') && Object.hasOwn(value, 'text')
+    && 'id' in value && localId(value.id) && 'text' in value && typeof value.text === 'string';
+}
+
+function resolveFolder(path: string): string {
+  if (!isAbsolute(path) || path.startsWith('\\\\')) throw new Error(noFolder);
+  const folder = realpathSync(path);
+  if (folder.startsWith('\\\\')) throw new Error('暂不支持网络项目目录。');
+  if (!statSync(folder).isDirectory()) throw new Error(noFolder);
+  return folder;
+}
+
+async function start() {
   Menu.setApplicationMenu(null);
   const data = app.getPath('userData');
-  mkdirSync(data, { recursive: true });
   const keyFile = join(data, 'credential.bin');
-  const sessionFile = join(data, 'session.json');
   const configDir = join(data, 'agent');
   const binary = app.isPackaged
     ? join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai', 'claude-agent-sdk-win32-x64', 'claude.exe')
     : join(app.getAppPath(), 'node_modules', '@anthropic-ai', 'claude-agent-sdk-win32-x64', 'claude.exe');
-  let state: Session | undefined;
+  let sessionStore: SessionStore | undefined;
+  let storageError: string | undefined;
   try {
-    const saved = JSON.parse(readFileSync(sessionFile, 'utf8')) as Session;
-    if (typeof saved.folder === 'string' && Array.isArray(saved.turns)) state = saved;
-  } catch { /* 首次启动尚无历史。 */ }
-  const store = (file: string, contents: string | Buffer) => {
-    writeFileSync(`${file}.tmp`, contents);
-    renameSync(`${file}.tmp`, file);
-  };
-  const persist = () => store(sessionFile, JSON.stringify(state));
-  let active: AbortController | undefined;
+    sessionStore = new SessionStore(data);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : '';
+    storageError = `无法加载本地对话历史。${detail}`;
+  }
+
+  const pending = new Map<string, { turns: Turn[]; sdkSessionId: string | undefined }>();
+  const outcomes = new Map<string, TerminalOutcome>();
+  let nextRequestId = 0;
+  let active: { id: string; requestId: number; abort: AbortController } | undefined;
   const window = new BrowserWindow({
     width: 1050, height: 760, minWidth: 560, minHeight: 480, show: false,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: join(__dirname, 'preload.js') },
@@ -35,78 +67,191 @@ void app.whenReady().then(async () => {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
-  window.on('closed', () => active?.abort());
-  function handle(channel: string, callback: (value: unknown) => unknown) {
-    ipcMain.handle(channel, (event, value: unknown) => {
+  window.on('closed', () => active?.abort.abort());
+
+  function workspace(): RendererWorkspace {
+    const current = sessionStore?.snapshot();
+    if (!current) return { openIds: [], history: [], pendingIds: [] };
+    return {
+      ...current,
+      pendingIds: [...pending.keys()],
+      history: current.history.map(({ id, folder, title, turns, updatedAt }) => ({
+        id, folder, title, updatedAt,
+        turns: (pending.get(id)?.turns ?? turns).map(({ role, text }) => ({ role, text })),
+      })),
+    };
+  }
+  function result(error?: string): WorkspaceResult {
+    return error ? { workspace: workspace(), error } : { workspace: workspace() };
+  }
+  function change(apply: (store: SessionStore) => string | void): WorkspaceResult {
+    if (!sessionStore) return result(storageError);
+    try { return result(apply(sessionStore) || undefined); }
+    catch { return result(saveError); }
+  }
+  function handle(channel: string, callback: (args: unknown[]) => unknown) {
+    ipcMain.handle(`workbench:${channel}`, (event, ...args: unknown[]) => {
       if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('不允许的请求来源。');
-      return callback(value);
+      return callback(args);
     });
   }
-  handle('workbench:state', () => ({ version: app.getVersion(), hasKey: existsSync(keyFile), state }));
-  handle('workbench:key', (value) => {
+
+  handle('state', (args): WorkbenchState => {
+    if (args.length) throw new Error(invalidRequest);
+    return {
+      version: app.getVersion(), hasKey: existsSync(keyFile), workspace: workspace(), storageError,
+      busyId: active?.id, busyRequestId: active?.requestId, outcomes: [...outcomes.values()],
+    };
+  });
+  handle('key', (args) => {
+    const [value] = args;
     if (active) return '请先结束当前对话。';
-    if (typeof value !== 'string' || !/^sk-ant-[\w-]{12,512}$/.test(value.trim())) return '请输入有效格式的 Anthropic API Key。';
+    if (args.length !== 1 || typeof value !== 'string' || !/^sk-ant-[\w-]{12,512}$/.test(value.trim())) return '请输入有效格式的 Anthropic API Key。';
     if (!safeStorage.isEncryptionAvailable()) return 'Windows 加密服务不可用，未保存密钥。';
-    try { store(keyFile, safeStorage.encryptString(value.trim())); return ''; }
-    catch { return '无法保存密钥，请检查应用数据目录权限。'; }
-  });
-  handle('workbench:folder', async () => {
-    if (active) return { error: '请先结束当前对话。' };
-    const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory'], title: '选择本地项目文件夹' });
-    if (picked.canceled || active) return {};
     try {
-      const folder = realpathSync(picked.filePaths[0]);
-      if (folder.startsWith('\\\\')) return { error: '暂不支持网络项目目录。' };
-      if (state?.folder !== folder) { state = { folder, turns: [] }; persist(); }
-      return { state };
-    } catch { return { error: '无法打开或保存项目目录。' }; }
+      mkdirSync(data, { recursive: true });
+      writeFileSync(`${keyFile}.tmp`, safeStorage.encryptString(value.trim()));
+      renameSync(`${keyFile}.tmp`, keyFile);
+      return '';
+    } catch { return '无法保存密钥，请检查应用数据目录权限。'; }
   });
-  handle('workbench:reset', () => {
-    if (active || !state) return undefined;
-    state = { folder: state.folder, turns: [] };
-    persist();
-    return state;
+  handle('folder', async (args) => {
+    if (args.length) return result(invalidRequest);
+    if (!sessionStore) return result(storageError);
+    let folder: string;
+    try {
+      const picked = await dialog.showOpenDialog(window, { properties: ['openDirectory'], title: '选择本地项目文件夹' });
+      if (picked.canceled) return result();
+      if (picked.filePaths[0]?.startsWith('\\\\')) return result('暂不支持网络项目目录。');
+      folder = resolveFolder(picked.filePaths[0]);
+    } catch { return result('无法打开项目目录。'); }
+    return change(store => {
+      const { activeId } = store.snapshot();
+      if (!activeId || store.get(activeId)?.folder !== folder) store.create(folder);
+    });
   });
-  handle('workbench:stop', () => active?.abort());
-  handle('workbench:chat', async (value) => {
-    if (active) return { error: '已有对话正在运行。' };
-    if (!state || !existsSync(state.folder)) return { error: '请先选择可访问的项目文件夹。' };
-    if (typeof value !== 'string' || !value.trim() || value.length > 16000) return { error: '请输入 1 到 16000 个字符。' };
-    if (!existsSync(binary)) return { error: '缺少应用自带的 AI 运行时，请重新安装。' };
+  handle('new', (args) => change(store => {
+    if (args.length) return invalidRequest;
+    const { activeId } = store.snapshot();
+    const current = activeId && store.get(activeId);
+    if (!current) return noFolder;
+    store.create(current.folder);
+  }));
+  handle('open', (args) => change(store => {
+    const [id] = args;
+    if (args.length !== 1 || !localId(id)) return invalidRequest;
+    if (!store.open(id)) return invalidSession;
+  }));
+  handle('close', (args) => change(store => {
+    const [id] = args;
+    if (args.length !== 1 || !localId(id)) return invalidRequest;
+    if (!store.get(id)) return invalidSession;
+    store.close(id);
+  }));
+  handle('retry-save', (args) => change(store => {
+    const [id] = args;
+    if (args.length !== 1 || !localId(id)) return invalidRequest;
+    if (!store.get(id)) return invalidSession;
+    const completion = pending.get(id);
+    if (completion) {
+      store.update(id, completion);
+      pending.delete(id);
+      const outcome = outcomes.get(id);
+      if (outcome) outcomes.set(id, { ...outcome, message: '回复已保存。' });
+    }
+  }));
+  handle('stop', (args) => {
+    const [id] = args;
+    if (args.length !== 1 || !localId(id) || active?.id !== id) return false;
+    active.abort.abort();
+    return true;
+  });
+  handle('chat', async (args): Promise<SendResult> => {
+    const [value] = args;
+    if (args.length !== 1 || !sendRequest(value)) return { ...result(storageError || invalidRequest), committed: false };
+    const { id, text } = value;
+    let committed = false;
+    const reply = (error?: string): SendResult => ({ id, committed, ...result(error) });
+    if (!sessionStore) return reply(storageError);
+    const current = sessionStore.get(id);
+    if (!current || !sessionStore.snapshot().openIds.includes(id)) return reply(invalidSession);
+    if (pending.has(id)) return reply('请先重试保存这条会话的回复。');
+    if (active) return reply('已有对话正在运行。');
+    const prompt = text.trim();
+    if (!prompt || text.length > 16000) return reply('请输入 1 到 16000 个字符。');
+    let cwd: string;
+    try {
+      cwd = resolveFolder(current.folder);
+      if (relative(current.folder, cwd)) return reply(noFolder);
+    } catch { return reply(noFolder); }
+    if (!existsSync(binary)) return reply('缺少应用自带的 AI 运行时，请重新安装。');
     let key: string;
     try { key = safeStorage.decryptString(readFileSync(keyFile)); }
-    catch { return { error: '请在设置中保存 Anthropic API Key。' }; }
+    catch { return reply('请在设置中保存 Anthropic API Key。'); }
+    const turns: Turn[] = [...current.turns, { role: 'user', text: prompt }];
+    try { sessionStore.update(id, { turns }); }
+    catch { return reply(saveError); }
+    committed = true;
+
     const abort = new AbortController();
-    active = abort;
-    const current = state;
-    const answer: Turn = { role: 'assistant', text: '' };
+    const requestId = ++nextRequestId;
+    outcomes.delete(id);
+    active = { id, requestId, abort };
+    const publish = (event: WorkbenchEvent) => {
+      if (!window.isDestroyed()) window.webContents.send('workbench:event', event);
+    };
+    let answer = '';
+    let sdkSessionId = current.sdkSessionId;
+    let error: string | undefined;
     try {
       mkdirSync(configDir, { recursive: true });
-      const user: Turn = { role: 'user', text: value.trim() };
-      current.turns = [...current.turns, user, answer].slice(-maxTurns);
       const { query } = await import('@anthropic-ai/claude-agent-sdk');
-      if (abort.signal.aborted) return { error: '已停止。' };
-      const stream = query({ prompt: value.trim(), options: chatOptions({ cwd: current.folder, key, abort, resume: current.session, configDir, binary }) });
-      let ok: boolean;
-      try {
-        ok = await relayChat(stream, (event) => {
-          if ('session' in event) current.session = event.session;
-          else if (!abort.signal.aborted) {
-            answer.text += event.text;
-            if (!window.isDestroyed()) window.webContents.send('workbench:chunk', event.text);
-          }
-        });
-      } finally { stream.close(); }
-      return { error: abort.signal.aborted ? '已停止。' : ok ? '' : '未完成对话。请检查 API Key、账号额度和网络。' };
+      if (!abort.signal.aborted) {
+        const stream = query({ prompt, options: chatOptions({ cwd, key, abort, resume: sdkSessionId, configDir, binary }) });
+        try {
+          const ok = await relayChat(stream, (event) => {
+            if (abort.signal.aborted) return;
+            if ('session' in event) {
+              sdkSessionId = event.session;
+            } else if ('text' in event) {
+              answer += event.text;
+              publish({ id, kind: 'text', text: event.text });
+            } else {
+              publish({ id, ...event });
+            }
+          });
+          if (!ok) error = '未完成对话。请检查 API Key、账号额度和网络。';
+        } finally { stream.close(); }
+      }
     } catch {
-      return { error: abort.signal.aborted ? '已停止。' : '对话失败。请检查 API Key、账号额度和网络。' };
+      error = '对话失败。请检查 API Key、账号额度和网络。';
     } finally {
+      if (abort.signal.aborted) error = stopped;
+      if (answer) turns.push({ role: 'assistant', text: answer });
+      if (answer || sdkSessionId !== current.sdkSessionId) {
+        const completion = { turns: turns.slice(-100), sdkSessionId };
+        try { sessionStore.update(id, completion); }
+        catch {
+          pending.set(id, completion);
+          error = error ? `${error} ${saveError}` : saveError;
+        }
+      }
+      outcomes.set(id, { id, requestId, message: error || '回复完成。' });
       active = undefined;
-      try { persist(); }
-      catch { if (!window.isDestroyed()) window.webContents.send('workbench:storage-error'); }
     }
+    return reply(error);
   });
+
   await window.loadFile(join(__dirname, '../src/index.html'));
   window.show();
-}).catch(() => app.exit(1));
-app.on('window-all-closed', () => app.quit());
+}
+
+if (app.requestSingleInstanceLock()) {
+  void app.whenReady().then(start).catch(() => {
+    dialog.showErrorBox('Code Workbench', '应用初始化失败。');
+    app.exit(1);
+  });
+  app.on('window-all-closed', () => app.quit());
+} else {
+  app.quit();
+}

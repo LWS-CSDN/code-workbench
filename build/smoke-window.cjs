@@ -7,7 +7,12 @@ const assert = require('node:assert/strict');
 
 (async () => {
   const profile = await mkdtemp(join(tmpdir(), 'workbench-smoke-'));
-  const processApp = spawn(resolve(process.argv[2]), [`--user-data-dir=${profile}`, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], { stdio: 'ignore' });
+  const [executable, expectedVersion, ...options] = process.argv.slice(2);
+  const source = options.includes('--source') ? [resolve(__dirname, '..')] : [];
+  const screenshot = options.find(option => option !== '--source');
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const processApp = spawn(resolve(executable), [...source, `--user-data-dir=${profile}`, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], { stdio: 'ignore', env });
   const exited = once(processApp, 'exit');
   let ws;
   try {
@@ -37,31 +42,38 @@ const assert = require('node:assert/strict');
       const check = () => {
         const version = document.getElementById('version')?.textContent ?? '';
         if (!/^\\d/.test(version)) return setTimeout(check, 100);
+        const workbench = document.getElementById('workbench');
         const settings = document.getElementById('settings');
+        const hasTabs = !!document.querySelector('#session_tabs[aria-label]');
+        document.getElementById('history_toggle').click();
+        const historyOpened = !document.getElementById('history').hidden;
         document.getElementById('settings_toggle').click();
-        const settingsOpened = settings instanceof HTMLDialogElement && settings.open;
+        const settingsOpened = !settings.hidden && workbench.hidden;
         document.getElementById('settings_close')?.click();
         const suggestion = document.querySelector('[data-prompt]');
         suggestion?.click();
         resolve({ version, locked: document.getElementById('send').disabled, key: document.getElementById('key_state').textContent,
-          settingsOpened, settingsClosed: !settings.open, draft: document.getElementById('prompt').value,
-          sidebar: !!document.querySelector('aside'), theme: getComputedStyle(document.documentElement).colorScheme });
+          hasTabs, historyOpened, settingsOpened, settingsClosed: settings.hidden && !workbench.hidden,
+          draft: document.getElementById('prompt').value, keyValue: document.getElementById('key').value,
+          theme: getComputedStyle(document.documentElement).colorScheme });
       };
       check();
     })` } }));
       payload = await result;
       if (payload.error?.code !== -32000) break;
     }
-    assert.equal(payload.result?.result?.value?.version, process.argv[3], JSON.stringify(payload));
+    assert.equal(payload.result?.result?.value?.version, expectedVersion, JSON.stringify(payload));
     assert.equal(payload.result.result.value.locked, true);
     assert.match(payload.result.result.value.key, /尚未配置/);
-    const { settingsOpened, settingsClosed, draft, sidebar, theme } = payload.result.result.value;
-    assert.equal(settingsOpened, true, '设置入口应打开独立弹窗');
+    const { hasTabs, historyOpened, settingsOpened, settingsClosed, draft, keyValue, theme } = payload.result.result.value;
+    assert.equal(hasTabs, true);
+    assert.equal(historyOpened, true);
+    assert.equal(settingsOpened, true, '设置入口应打开独立页面');
     assert.equal(settingsClosed, true);
+    assert.equal(keyValue, '');
     assert.match(draft, /目录结构/);
-    assert.equal(sidebar, true);
     assert.equal(theme, 'dark');
-    if (process.argv[4]) {
+    if (screenshot) {
       const snapshot = new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('截图超时')), 5000);
         ws.addEventListener('message', (event) => {
@@ -70,9 +82,9 @@ const assert = require('node:assert/strict');
         });
       });
       ws.send(JSON.stringify({ id: 4, method: 'Page.captureScreenshot', params: { format: 'png' } }));
-      await writeFile(resolve(process.argv[4]), Buffer.from(await snapshot, 'base64'), { flag: 'wx' });
+      await writeFile(resolve(screenshot), Buffer.from(await snapshot, 'base64'), { flag: 'wx' });
     }
-    process.stdout.write('深色工作台、设置弹窗、快捷提问、版本和密钥门控通过窗口测试。\n');
+    process.stdout.write('顶部会话与历史、独立设置页、快捷提问、版本和密钥门控通过窗口测试。\n');
   } finally {
     ws?.close();
     processApp.kill();
