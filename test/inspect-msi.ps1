@@ -1,0 +1,34 @@
+param([Parameter(Mandatory)][string]$Msi)
+$ErrorActionPreference = 'Stop'
+$path = (Resolve-Path -LiteralPath $Msi).Path
+$installer = New-Object -ComObject WindowsInstaller.Installer
+function Invoke-Com($Object, [string]$Name, [string]$Kind, [object[]]$Arguments) {
+    $Object.GetType().InvokeMember($Name, $Kind, $null, $Object, $Arguments)
+}
+$db = Invoke-Com $installer OpenDatabase InvokeMethod @($path, 0)
+function Get-Values([string]$Sql) {
+    $view = Invoke-Com $db OpenView InvokeMethod @($Sql)
+    try {
+        $null = Invoke-Com $view Execute InvokeMethod @()
+        while ($row = Invoke-Com $view Fetch InvokeMethod @()) {
+            try { Invoke-Com $row StringData GetProperty @(1) }
+            finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($row) }
+        }
+    } finally {
+        $null = Invoke-Com $view Close InvokeMethod @()
+        [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view)
+    }
+}
+try {
+    $target = Get-Values 'SELECT `Value` FROM `Property` WHERE `Property` = ''WIXUI_INSTALLDIR'''
+    $next = Get-Values 'SELECT `Argument` FROM `ControlEvent` WHERE `Dialog_` = ''InstallScopeDlg'' AND `Control_` = ''Next'' AND `Event` = ''NewDialog'''
+    if ($target -ne 'APPLICATIONFOLDER' -or @($next).Count -ne 1 -or $next -ne 'InstallDirDlg') { throw '安装范围页未正确进入目标目录页。' }
+    $change = Get-Values 'SELECT `Argument` FROM `ControlEvent` WHERE `Dialog_` = ''InstallDirDlg'' AND `Control_` = ''ChangeFolder'' AND `Event` = ''SpawnDialog'''
+    if ($change -ne 'BrowseDlg') { throw '安装目录页缺少浏览按钮。' }
+    $exe = Get-Values 'SELECT `FileName` FROM `File` WHERE `File` = ''mainExecutable'''
+    if (($exe -split '\|')[-1] -ne 'Code Workbench.exe') { throw '未找到启动 EXE。' }
+    $native = Get-Values 'SELECT `FileName` FROM `File` WHERE `FileName` = ''claude.exe'''
+    if (-not $native) { throw '未找到随包 AI 运行时。' }
+    $version = Get-Values 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductVersion'''
+    "MSI $version：已验证目录浏览、启动 EXE 与 AI 运行时文件项。"
+} finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db) }

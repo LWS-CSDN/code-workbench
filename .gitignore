@@ -1,0 +1,8 @@
+node_modules/
+dist/
+release/
+/.idea/
+/.claude/
+/docs/superpowers/
+*.log
+.env*
