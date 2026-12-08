@@ -83,7 +83,13 @@ async function runWindow(scenario) {
     workspace.activeId = id;
     return snapshot();
   }
-  handle('state', () => ({ version: '0.3.0', hasKey, busyId: running?.id, ...snapshot() }));
+  const drafts = {};
+  ipcMain.on('workbench:draft', (event, id, text) => {
+    if (text) drafts[id] = text;
+    else delete drafts[id];
+    event.returnValue = '';
+  });
+  handle('state', () => ({ version: '0.3.0', hasKey, drafts, busyId: running?.id, ...snapshot() }));
   handle('key', key => {
     assert.equal(key, 'fixture-key');
     hasKey = true;

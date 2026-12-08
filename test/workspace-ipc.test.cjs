@@ -19,6 +19,7 @@ function fixture(t, { lock = true } = {}) {
     mainFrame: {}, session: { setPermissionRequestHandler() {} }, setWindowOpenHandler() {},
     send: (channel, payload) => events.push({ channel, payload }),
   });
+  let desktopWindow;
   const electron = {
     app: Object.assign(new EventEmitter(), {
       requestSingleInstanceLock() { startup.push('lock'); return lock; },
@@ -27,12 +28,13 @@ function fixture(t, { lock = true } = {}) {
       getVersion: () => 'test', getAppPath: () => data,
     }),
     BrowserWindow: class extends EventEmitter {
+      constructor() { super(); desktopWindow = this; }
       webContents = contents;
       async loadFile() {}
       show() { startup.push('show'); }
       isDestroyed() { return false; }
     },
-    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler), on: (channel, handler) => handlers.set(channel, handler) },
     Menu: { setApplicationMenu() {} },
     dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [data] }) },
     safeStorage: { decryptString: () => 'fake secret' },
@@ -54,6 +56,7 @@ function fixture(t, { lock = true } = {}) {
   });
   return {
     data, events, startup,
+    closeWindow() { desktopWindow.emit('close', { preventDefault() { throw new Error('close prevented'); } }); },
     async start() {
       Module._load = (name, ...args) => name === 'electron' ? electron : load(name, ...args);
       try { require(main); } finally { Module._load = load; }
@@ -93,6 +96,27 @@ test('official request controls reach the readonly SDK and reject unknown select
     assert.deepEqual(options.allowedTools, options.tools);
     if (mode === 'plan') assert.match(options.systemPrompt.append, /计划|规划/);
   }
+});
+
+test('closing immediately persists independent session drafts and explicit deletion', async t => {
+  const app = fixture(t);
+  await app.start();
+  const a = (await app.invoke('folder')).workspace.activeId;
+  const b = (await app.invoke('new')).workspace.activeId;
+  const history = readFileSync(join(app.data, 'sessions.json'), 'utf8');
+  await app.invoke('draft', a, 'first');
+  await app.invoke('draft', a, '  草稿\n');
+  await app.invoke('draft', b, '   ');
+  app.closeWindow();
+  delete require.cache[require.resolve('../dist/main.js')];
+  const rebuilt = fixture(t);
+  for (const file of ['sessions.json', 'drafts.json']) writeFileSync(join(rebuilt.data, file), readFileSync(join(app.data, file)));
+  await rebuilt.start();
+  assert.deepEqual((await rebuilt.invoke('state')).drafts, { [a]: '  草稿\n', [b]: '   ' });
+  await rebuilt.invoke('draft', a, '');
+  rebuilt.closeWindow();
+  assert.deepEqual(JSON.parse(readFileSync(join(rebuilt.data, 'drafts.json'))), { [b]: '   ' });
+  assert.equal(readFileSync(join(rebuilt.data, 'sessions.json'), 'utf8'), history);
 });
 
 test('runtime version rejects arguments and reports unavailable for an invalid bundled binary', async t => {

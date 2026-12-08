@@ -4,6 +4,10 @@ import type { SendRequest, SendResult, WorkbenchEvent, WorkbenchState, Workspace
 contextBridge.exposeInMainWorld('workbench', {
   state: (): Promise<WorkbenchState> => ipcRenderer.invoke('workbench:state'),
   runtimeVersion: (): Promise<string | null> => ipcRenderer.invoke('workbench:runtime-version'),
+  saveDraft: (id: string, text: string): string => ipcRenderer.sendSync('workbench:draft', id, text),
+  onDraftStatus: (callback: (message: string) => void) => {
+    ipcRenderer.on('workbench:draft-status', (_event, message: string) => callback(message));
+  },
   saveKey: (value: string): Promise<string> => ipcRenderer.invoke('workbench:key', value),
   chooseFolder: (): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:folder'),
   newSession: (): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:new'),

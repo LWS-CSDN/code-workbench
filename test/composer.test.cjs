@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 
-async function composer(state = () => ({})) {
+async function composer(state = () => ({}), drafts = {}) {
   let poll;
   const nodes = new Map();
   function createElement() {
@@ -18,12 +18,14 @@ async function composer(state = () => ({})) {
   }
   const workspace = { activeId: 'local', openIds: ['local'], pendingIds: [], history: [{ id: 'local', folder: 'C:\\project', turns: [] }] };
   let finish;
-  let started = new Promise(resolve => { finish = resolve; });
+  let fail;
+  const started = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
   vm.runInNewContext(readFileSync(require.resolve('../src/ui.js'), 'utf8'), {
     setInterval: fn => { poll = fn; return 1; }, clearInterval() {},
     document: { createElement, getElementById, querySelectorAll: () => [] },
     window: { workbench: {
-      state: async () => ({ hasKey: true, workspace, ...state() }), onEvent() {},
+      state: async () => ({ hasKey: true, workspace, drafts: { ...drafts }, ...state() }), onEvent() {}, onDraftStatus() {},
+      saveDraft(id, text) { if (text) drafts[id] = text; else delete drafts[id]; return ''; },
       send: () => started,
     } },
   });
@@ -37,9 +39,25 @@ async function composer(state = () => ({})) {
       prompt.value = text;
       prompt.oninput();
     },
+    fail,
     finish: committed => finish({ workspace, committed, error: '示例错误' }),
   };
 }
+
+test('renderer restart recovers the exact draft after each send outcome', async () => {
+  for (const outcome of ['committed', 'rejected', 'exception']) {
+    const disk = { local: '  第一行\n第二行 ' };
+    const ui = await composer(undefined, disk);
+    assert.equal(ui.prompt.value, disk.local);
+    const sent = ui.submit();
+    ui.input('  后续  ');
+    if (outcome === 'exception') ui.fail(new Error('unavailable'));
+    else ui.finish(outcome === 'committed');
+    await sent;
+    const reopened = await composer(undefined, disk);
+    assert.equal(reopened.prompt.value, outcome === 'committed' ? '  后续  ' : '  第一行\n第二行 \n  后续  ');
+  }
+});
 
 test('replacement renderer restores the matching terminal message during polling or at startup', async () => {
   const outcome = { id: 'local', requestId: 2, message: '已停止。' };

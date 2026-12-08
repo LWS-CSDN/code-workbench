@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync
 import { isAbsolute, join, relative } from 'node:path';
 import { execFile } from 'node:child_process';
 import { chatOptions, models, type Controls, relayChat, type ToolEvent } from './chat.js';
+import { DraftStore } from './draft-store.js';
 import { SessionStore, type Session, type Turn, type Workspace } from './session-store.js';
 
 export type RendererWorkspace = Omit<Workspace, 'history'> & {
@@ -11,7 +12,7 @@ export type RendererWorkspace = Omit<Workspace, 'history'> & {
 };
 export type WorkspaceResult = { workspace: RendererWorkspace; error?: string };
 type TerminalOutcome = { id: string; requestId: number; message: string };
-export type WorkbenchState = { version: string; hasKey: boolean; workspace: RendererWorkspace; storageError?: string; busyId?: string; busyRequestId?: number; outcomes: TerminalOutcome[] };
+export type WorkbenchState = { drafts: Record<string, string>; draftError: string; version: string; hasKey: boolean; workspace: RendererWorkspace; storageError?: string; busyId?: string; busyRequestId?: number; outcomes: TerminalOutcome[] };
 export type SendRequest = Controls & { id: string; text: string };
 export type SendResult = WorkspaceResult & { id?: string; committed: boolean };
 export type WorkbenchEvent = { id: string } & ({ kind: 'text'; text: string } | ToolEvent);
@@ -71,6 +72,37 @@ async function start() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
+  let drafts: DraftStore | undefined;
+  let draftError = '';
+  const writeDraftError = '无法保存草稿，请检查应用数据目录。';
+  try {
+    drafts = new DraftStore(data, failed => {
+      const message = failed ? writeDraftError : '';
+      if (message !== draftError && !window.isDestroyed()) window.webContents.send('workbench:draft-status', message);
+      draftError = message;
+    });
+  } catch { draftError = '无法读取本地草稿，本次编辑仅保留在窗口中。'; }
+  ipcMain.on('workbench:draft', (event, id: unknown, text: unknown) => {
+    if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame ||
+        !localId(id) || typeof text !== 'string' || !sessionStore?.has(id)) {
+      event.returnValue = invalidRequest;
+      return;
+    }
+    drafts?.set(id, text);
+    event.returnValue = draftError;
+  });
+  window.on('close', event => {
+    try { drafts?.flush(); }
+    catch {
+      const choice = dialog.showMessageBoxSync(window, { type: 'warning', message: writeDraftError,
+        buttons: ['返回工作台', '放弃未保存的修改并关闭'], defaultId: 0, cancelId: 0 });
+      if (choice === 0) {
+        event.preventDefault();
+        draftError = writeDraftError;
+        window.webContents.send('workbench:draft-status', draftError);
+      }
+    }
+  });
   window.on('closed', () => active?.abort.abort());
 
   function workspace(): RendererWorkspace {
@@ -103,6 +135,7 @@ async function start() {
   handle('state', (args): WorkbenchState => {
     if (args.length) throw new Error(invalidRequest);
     return {
+      drafts: drafts?.snapshot() ?? {}, draftError,
       version: app.getVersion(), hasKey: existsSync(keyFile), workspace: workspace(), storageError,
       busyId: active?.id, busyRequestId: active?.requestId, outcomes: [...outcomes.values()],
     };
@@ -207,6 +240,7 @@ async function start() {
     try { sessionStore.update(id, { turns }); }
     catch { return reply(saveError); }
     committed = true;
+    drafts?.set(id, '');
 
     const abort = new AbortController();
     const requestId = ++nextRequestId;

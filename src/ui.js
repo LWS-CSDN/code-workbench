@@ -9,6 +9,22 @@ let workspace = { openIds: [], history: [], pendingIds: [] };
 let initialized = false;
 let hasKey = false;
 let storageError;
+let draftError = '';
+
+function updateDraft(id, text) {
+  if (text) drafts.set(id, text);
+  else drafts.delete(id);
+  if (!id) return;
+  try { draftError = api.saveDraft(id, text); }
+  catch { draftError = '无法保存草稿，本次编辑仍保留在窗口中。'; }
+  drawWorkspaceStatus();
+}
+
+function drawWorkspaceStatus() {
+  const message = storageError || draftError || workspaceMessage;
+  $('workspace_status').textContent = message;
+  $('workspace_status').hidden = !message;
+}
 let changing = false;
 let savingKey = false;
 let workspaceMessage = '';
@@ -48,8 +64,7 @@ function syncControls() {
   const status = (run && run.id === id ? run.status : messages.get(id));
   $('status').textContent = (showRoutine || !routineMessages.has(status) ? status : '') ||
     (id ? (!hasKey ? '请先配置 API Key。' : '') : '选择项目以开始对话。');
-  $('workspace_status').textContent = storageError || workspaceMessage;
-  $('workspace_status').hidden = !storageError && !workspaceMessage;
+  drawWorkspaceStatus();
 }
 
 function button(text, action) {
@@ -202,7 +217,7 @@ function applyWorkspace(next) {
   const previousId = activeId();
   const follow = next.activeId !== previousId || atBottom();
   if (!previousId && next.activeId && drafts.has(undefined) && !workspace.history.some(entry => entry.id === next.activeId)) {
-    drafts.set(next.activeId, drafts.get(undefined));
+    updateDraft(next.activeId, drafts.get(undefined));
     drafts.delete(undefined);
   }
   workspace = next;
@@ -323,11 +338,11 @@ $('history_search').oninput = () => { renderNavigation(); syncControls(); };
 $('workbench').addEventListener('pointerdown', event => {
   if (!$('history').hidden && !event.target.closest('.session_menu')) showHistory(false, false);
 });
-$('prompt').oninput = () => { drafts.set(activeId(), $('prompt').value); };
+$('prompt').oninput = () => { updateDraft(activeId(), $('prompt').value); };
 for (const suggestion of document.querySelectorAll('[data-prompt]')) {
   suggestion.onclick = () => {
     $('prompt').value = suggestion.dataset.prompt;
-    drafts.set(activeId(), $('prompt').value);
+    updateDraft(activeId(), $('prompt').value);
     $('prompt').focus();
   };
 }
@@ -376,7 +391,7 @@ function restoreDraft(id, submitted) {
   const followUp = drafts.get(id);
   const separator = followUp && !submitted.endsWith('\n') ? '\n' : '';
   const restored = submitted + separator + (followUp ?? '');
-  drafts.set(id, restored);
+  updateDraft(id, restored);
   if (id === activeId()) $('prompt').value = restored;
 }
 
@@ -450,8 +465,11 @@ function watchRestoredRun() {
 }
 
 syncControls();
-void api.state().then(({ version, hasKey: saved, workspace: next, storageError: error, busyId, busyRequestId, outcomes = [] }) => {
+api.onDraftStatus(message => { draftError = message; drawWorkspaceStatus(); });
+void api.state().then(({ drafts: savedDrafts = {}, draftError: savedDraftError, version, hasKey: saved, workspace: next, storageError: error, busyId, busyRequestId, outcomes = [] }) => {
   $('version').textContent = version;
+  for (const [id, text] of Object.entries(savedDrafts)) drafts.set(id, text);
+  draftError = savedDraftError || '';
   initialized = true;
   storageError = error;
   for (const outcome of outcomes) {

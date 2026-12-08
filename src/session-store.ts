@@ -156,6 +156,10 @@ export class SessionStore {
     this.save(withOpenTabs(history, openIds.filter((openId) => openId !== id), activeId));
   }
 
+  has(id: string): boolean {
+    return this.state.history.some(entry => entry.id === id);
+  }
+
   get(id: string): Session | undefined {
     const session = this.state.history.find((entry) => entry.id === id);
     return session && structuredClone(session);
