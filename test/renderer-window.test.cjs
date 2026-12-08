@@ -5,12 +5,14 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const root = join(__dirname, '..');
+const { stage, watchElectron } = require('../build/electron-test-trace.cjs');
 
 if (process.versions.electron) {
   const { app } = require('electron');
   app.setPath('userData', process.argv[3]);
-  app.whenReady().then(() => runWindow(process.argv[2])).then(
-    () => app.exit(0),
+  stage('child-entry');
+  app.whenReady().then(() => { stage('app-ready'); return runWindow(process.argv[2]); }).then(
+    () => { stage('checks-complete'); app.exit(0); },
     error => { console.error(error); app.exit(1); },
   );
 } else {
@@ -34,17 +36,7 @@ if (process.versions.electron) {
         const child = spawn(require('electron'), [__filename, scenario, profile, `--user-data-dir=${profile}`], {
           env, windowsHide: true,
         });
-        let output = '';
-        child.stderr.setEncoding('utf8').on('data', data => { output += data; });
-        child.stdout.setEncoding('utf8').on('data', data => { output += data; });
-        const timer = setTimeout(() => child.kill(), 35000);
-        try {
-          const code = await new Promise((resolve, reject) => {
-            child.once('error', reject);
-            child.once('close', resolve);
-          });
-          assert.equal(code, 0, output || 'Electron exited without a result');
-        } finally { clearTimeout(timer); }
+        await watchElectron(child, scenario, 35000);
       } finally { await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
     });
   }
@@ -57,6 +49,7 @@ async function runWindow(scenario) {
     width: 1050, height: 760, minWidth: 560, minHeight: 480, show: false,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: join(root, 'dist', 'preload.js') },
   });
+  stage('window-created');
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
@@ -189,6 +182,7 @@ async function runWindow(scenario) {
     return ['src/a.js', 'src/b.js'];
   });
   await window.loadFile(join(root, 'src', 'index.html'));
+  stage('page-loaded');
 
   if (scenario === 'attachments') {
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
@@ -212,6 +206,7 @@ async function runWindow(scenario) {
     assert.equal(await read(`document.getElementById('prompt').value`), '后续问题');
     await set('prompt', '');
     assert.match(await read(`document.getElementById('attachments').textContent`), /src\/b\.js:2-4/);
+    stage('reference-checked');
     await images('paste'); await images('drop');
     await until(`document.querySelectorAll('#attachments img').length === 2`, 'image previews missing');
     await read(`document.querySelector('#attachments button').click()`);
@@ -226,6 +221,7 @@ async function runWindow(scenario) {
     assert.deepEqual(controls.images, [{ mime: 'image/png', data: png }]);
     running.resolve({ ...snapshot(), committed: false, error: '重新检查附件' }); running = undefined;
     await until(`document.querySelectorAll('#attachments img').length === 1`, 'rejected image lost');
+    stage('image-send-checked');
     await window.reload();
     await until(`document.getElementById('attachment_status')?.textContent.includes('重新添加')`, 'missing restored image notice');
     return;

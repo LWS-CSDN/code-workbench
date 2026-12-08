@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { execFile } = require('node:child_process');
+const { spawn } = require('node:child_process');
+const { stage, watchElectron } = require('../build/electron-test-trace.cjs');
 const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
@@ -14,7 +15,7 @@ if (!process.versions.electron) {
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
     try {
-      await require('node:util').promisify(execFile)(require('electron'), [__filename, `--user-data-dir=${profile}`], { env, timeout: 30000 });
+      await watchElectron(spawn(require('electron'), [__filename, `--user-data-dir=${profile}`], { env, windowsHide: true }), 'connection', 30000);
     } finally { await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 }); }
   });
 
@@ -41,11 +42,18 @@ if (!process.versions.electron) {
   const { app, BrowserWindow } = require('electron');
   const requests = [];
   global.fetch = async (url, init) => {
+    stage('mock-request-received');
     requests.push({ url, init });
     return Response.json({ type: 'message', content: [{ type: 'text', text: 'PRIVATE_RESPONSE' }] });
   };
+  stage('child-entry');
+  app.once('ready', () => stage('app-ready'));
   app.once('browser-window-created', (_event, window) => {
-    window.webContents.once('did-finish-load', () => check(window).then(() => app.exit(0), error => { console.error(error); app.exit(1); }));
+    stage('window-created');
+    window.webContents.once('did-finish-load', () => {
+      stage('page-loaded');
+      check(window).then(() => { stage('checks-complete'); app.exit(0); }, error => { console.error(error); app.exit(1); });
+    });
   });
   require('../dist/main.js');
   async function check(window) {
@@ -59,6 +67,7 @@ if (!process.versions.electron) {
     assert.ok(await js(`document.querySelector('#test_connection')?.disabled`), 'settings should offer a disabled connection test before saving a key');
     await js(`document.querySelector('#key').value = '${key}'; document.querySelector('#save_key').click()`);
     await wait('!document.querySelector("#test_connection").disabled');
+    stage('credential-saved');
     await js(`document.querySelector('#key').value = 'UNSAVED_PRIVATE'; document.querySelector('#prompt').value = 'PRIVATE_DRAFT'; document.querySelector('#test_connection').click()`);
     await wait(`document.querySelector('#connection_result').textContent.includes('连接成功')`);
     assert.equal(await js(`document.querySelector('#connection_result').textContent`), `${model} · 连接成功`);
