@@ -16,6 +16,7 @@ if (process.versions.electron) {
 } else {
   const { test } = require('node:test');
   for (const [scenario, name] of Object.entries({
+    attachments: 'composer selects ranged references and isolates pasted and dropped images across sessions and reloads',
     combined: 'project scope changes visible sessions and composer selections reach IPC',
     layout: 'workspace layout, history and settings work at normal and minimum width',
     history: 'title dropdown groups sessions by local date and filters by title',
@@ -183,8 +184,52 @@ async function runWindow(scenario) {
   }
   const until = (expression, message) => wait(() => read(expression), message);
   const pick = (container, id) => read(`document.querySelector('#${container} [data-session-id="${id}"]')?.click()`);
+  if (scenario === 'attachments') handle('search-files', (id, query) => {
+    assert.equal(id, 'alpha'); assert.equal(query, 'src');
+    return ['src/a.js', 'src/b.js'];
+  });
   await window.loadFile(join(root, 'src', 'index.html'));
 
+  if (scenario === 'attachments') {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+    const images = (kind, count = 1, size = 0) => read(`(() => {
+      const transfer = new DataTransfer();
+      const bytes = ${size} ? new Uint8Array(${size}) : Uint8Array.from(atob('${png}'), c => c.charCodeAt(0));
+      for (let i = 0; i < ${count}; i++) transfer.items.add(new File([bytes], 'a.png', {type:'image/png'}));
+      document.getElementById('prompt').dispatchEvent('${kind}' === 'paste' ? new ClipboardEvent('paste', {clipboardData:transfer,bubbles:true}) : new DragEvent('drop', {dataTransfer:transfer,bubbles:true}));
+    })()`);
+    const key = k => read(`document.getElementById('prompt').dispatchEvent(new KeyboardEvent('keydown', {key:'${k}',bubbles:true}))`);
+    await until(`!document.getElementById('send').disabled`, 'composer did not initialize');
+    await set('prompt', '@src:2-4');
+    await until(`document.querySelectorAll('#file_choices button').length === 2`, 'file choices missing');
+    await key('ArrowDown'); await key('Enter');
+    assert.match(await read(`document.getElementById('attachments').textContent`), /src\/b\.js:2-4/);
+    await click('send'); await wait(() => !!running, 'reference-only send missing');
+    assert.deepEqual(controls.refs, [{path:'src/b.js', start:2, end:4}]);
+    await set('prompt', '后续问题');
+    running.resolve({ ...snapshot(), committed: false, error: '行号越界' }); running = undefined;
+    await until(`!document.getElementById('send').disabled`, 'rejected reference still sending');
+    assert.equal(await read(`document.getElementById('prompt').value`), '后续问题');
+    await set('prompt', '');
+    assert.match(await read(`document.getElementById('attachments').textContent`), /src\/b\.js:2-4/);
+    await images('paste'); await images('drop');
+    await until(`document.querySelectorAll('#attachments img').length === 2`, 'image previews missing');
+    await read(`document.querySelector('#attachments button').click()`);
+    await read(`document.querySelector('#attachments button').click()`);
+    await click('history_toggle'); await pick('history_list', 'beta');
+    await until(`document.querySelectorAll('#attachments img').length === 0`, 'image leaked across sessions');
+    await click('history_toggle'); await pick('history_list', 'alpha');
+    await until(`document.querySelectorAll('#attachments img').length === 1`, 'image lost on return');
+    await images('paste', 4); await images('drop', 1, 8388608);
+    assert.equal(await read(`document.querySelectorAll('#attachments img').length`), 1);
+    await click('send'); await wait(() => !!running, 'image-only send missing');
+    assert.deepEqual(controls.images, [{ mime: 'image/png', data: png }]);
+    running.resolve({ ...snapshot(), committed: false, error: '重新检查附件' }); running = undefined;
+    await until(`document.querySelectorAll('#attachments img').length === 1`, 'rejected image lost');
+    await window.reload();
+    await until(`document.getElementById('attachment_status')?.textContent.includes('重新添加')`, 'missing restored image notice');
+    return;
+  }
   if (scenario === 'resend') {
     const selector = '#turns article[data-role="user"] button';
     await until(`!document.getElementById('send').disabled`, 'composer did not initialize');

@@ -74,6 +74,51 @@ function fixture(t, { lock = true } = {}) {
   };
 }
 
+for (const phase of ['应用初始化', '页面加载']) {
+  test(`native recovery is available before settings open during ${phase}`, async t => {
+    const app = fixture(t);
+    const original = app.electron.BrowserWindow;
+    app.electron.BrowserWindow = class extends original {
+      constructor(...args) { super(...args); if (phase === '应用初始化') throw Error('private detail'); }
+      async loadFile() { throw Error('private detail'); }
+    };
+    let copied, choices = 0;
+    app.electron.clipboard = { writeText: text => { copied = text; } };
+    app.dialog.showMessageBoxSync = () => choices++ === 0 ? 0 : 1;
+    app.electron.app.relaunch = () => app.startup.push('relaunch');
+    await app.start();
+    assert.ok(copied.includes(phase));
+    assert.ok(!copied.includes('private detail'));
+    assert.deepEqual(app.startup.slice(-2), ['relaunch', 'quit']);
+  });
+}
+
+test('a failed preload opens native recovery without exposing the preload path', async t => {
+  const app = fixture(t);
+  let detail;
+  app.dialog.showMessageBoxSync = options => { detail = options.detail; return 2; };
+  await app.start();
+  app.window().webContents.emit('preload-error', {}, 'private-dir/preload.js', Error('private detail'));
+  assert.match(detail, /预加载/);
+  assert.doesNotMatch(detail, /private/);
+});
+
+test('about and renderer crash recovery copy a fixed diagnostic summary without private failure details', async t => {
+  const app = fixture(t);
+  const copies = [], dialogs = [];
+  app.electron.clipboard = { writeText: text => copies.push(text) };
+  app.electron.app.getVersion = () => '0.4.6';
+  app.dialog.showMessageBoxSync = options => { dialogs.push(options); return dialogs.length === 1 ? 0 : 2; };
+  await app.start();
+  await app.invoke('copy-diagnostics');
+  assert.match(copies[0], /0\.4\.6/);
+  assert.match(copies[0], /运行时版本/);
+  app.window().webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 42, message: 'sensitive-workspace-path' });
+  assert.match(copies[1], /渲染进程/);
+  assert.doesNotMatch(copies.join(''), /sensitive-workspace-path|fake secret/);
+  assert.ok(dialogs[0].buttons.includes('重启'));
+});
+
 test('manual update checks only contact the official repository and cannot open a supplied URL', async t => {
   const app = fixture(t);
   let opened, fail = false, calls = 0;
@@ -112,6 +157,78 @@ test('an older check cannot replace a newer page download', async t => {
   await old;
   await app.invoke('update-open');
   assert.equal(opened, 'https://github.com/LWS-CSDN/code-workbench/releases/tag/v0.4.6');
+});
+
+test('attachment search uses project-relative paths and skips linked directories', async t => {
+  const app = fixture(t);
+  mkdirSync(join(app.data, 'src'));
+  writeFileSync(join(app.data, 'src', 'Example.ts'), 'code');
+  symlinkSync(tmpdir(), join(app.data, 'elsewhere'), 'junction');
+  await app.start();
+  const id = (await app.invoke('folder')).workspace.activeId;
+  const previous = app.invoke('search-files', id, 'exam');
+  const latest = app.invoke('search-files', id, 'example');
+  assert.deepEqual(await latest, ['src/Example.ts']);
+  assert.deepEqual(await previous, []);
+  assert.deepEqual(await app.invoke('search-files', id, 'elsewhere'), []);
+});
+
+const screenshot = { mime: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=' };
+
+test('attachment validation rejects invalid input before committing a question', async t => {
+  const app = fixture(t);
+  writeFileSync(join(app.data, 'code.txt'), 'one\ntwo\n');
+  symlinkSync(tmpdir(), join(app.data, 'outside'), 'junction');
+  const outside = mkdtempSync(join(tmpdir(), 'ref-outside-'));
+  t.after(() => rmSync(outside, { recursive: true, force: true }));
+  writeFileSync(join(outside, 'secret.txt'), 'outside');
+  await app.start();
+  const id = (await app.invoke('folder')).workspace.activeId;
+  writeFileSync(join(app.data, 'large.txt'), 'a'.repeat(600 * 1024));
+  for (const attachment of [
+    {refs:[{path:'large.txt'}, {path:'large.txt'}]},
+    ...['../somewhere', join(app.data, 'code.txt'), `outside/${require('node:path').basename(outside)}/secret.txt`, 'node_modules', 'missing.txt'].map(path => ({refs:[{path}]})),
+    ...[{start:0}, {start:2,end:1}, {end:3}, {start:1.5}].map(range => ({refs:[{path:'code.txt', ...range}]})),
+    {refs: Array(9).fill({path:'code.txt'})}, {images:Array(5).fill(screenshot)}, {images:null}, {refs:{}},
+    {images:[{...screenshot,mime:'image/jpeg'}]}, {images:[{...screenshot,data:`data:image/png;base64,${screenshot.data}`}]},
+    {images:[{...screenshot,data: screenshot.data + '!'}]}, {images:[{...screenshot, data:Buffer.alloc(8*1024*1024+1).toString('base64')}]},
+  ]) {
+    const result = await app.invoke('chat', {id,text:'question',...attachment});
+    assert.equal(result.committed, false);
+    assert.ok(result.error);
+    assert.deepEqual(result.workspace.history[0].turns, []);
+  }
+});
+
+test('attachment retry replays the original selected lines and image, without restoring a marker as a question', async t => {
+  const app = fixture(t), received = [];
+  const path = join(app.data, 'code.txt');
+  writeFileSync(path, 'private first\r\nselected second\r\nprivate last');
+  globalThis.__workbenchFakeQuery = ({prompt}) => Object.assign((async function* () {
+    for await (const input of prompt) received.push(input.message.content);
+    yield {type:'result',subtype:'error_during_execution',is_error:true};
+  })(), {close(){}});
+  await app.start();
+  const id = (await app.invoke('folder')).workspace.activeId;
+  const first = await app.invoke('chat', {id,text:'review',refs:[{path:'code.txt',start:2,end:2}],images:[screenshot]});
+  assert.equal(first.committed, true);
+  const history = first.workspace.history[0];
+  assert.match(history.turns[0].text, /code\.txt.*2/);
+  assert.match(history.turns[0].text, /图片/);
+  assert.doesNotMatch(history.turns[0].text, /selected second|iVBOR/);
+  const actual = received[0];
+  const text = actual.filter(block => block.type === 'text').map(block => block.text).join('\n');
+  assert.match(text, /selected second/);
+  assert.match(text, /review/);
+  assert.doesNotMatch(text, /private/);
+  assert.deepEqual(actual.find(block => block.type === 'image').source, {type:'base64', media_type:'image/png', data:screenshot.data});
+  writeFileSync(path, 'changed');
+  await app.invoke('retry-chat', id, history.retryRequestId);
+  assert.deepEqual(received[1], actual);
+  await app.start();
+  assert.equal((await app.invoke('state')).workspace.history[0].retryRequestId, undefined);
+  assert.equal((await app.invoke('chat', {id,text:'',images:[screenshot]})).committed, true);
+  assert.deepEqual(received[2], [actual.find(block => block.type === 'image')]);
 });
 
 test('official request controls reach the readonly SDK and reject unknown selections before saving', async t => {

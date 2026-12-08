@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src data:; script-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Code Workbench</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="markdown.js"></script>
@@ -47,7 +47,10 @@
     <p id="workspace_status" role="status" hidden></p>
     <div class="status_row"><p id="status" role="status"></p><button id="configure_key" type="button" hidden>配置 API Key</button><button id="retry_save" type="button" hidden>重试保存回复</button></div>
     <form id="composer">
-      <textarea id="prompt" rows="2" aria-label="消息" maxlength="16000" placeholder="输入消息…"></textarea>
+      <div id="attachments" aria-label="待发送附件"></div>
+      <p id="attachment_status" role="status"></p>
+      <textarea id="prompt" rows="2" aria-label="消息" aria-controls="file_choices" maxlength="16000" placeholder="输入消息，@ 引用文件（可加 :起始行-结束行），或粘贴、拖入截图…"></textarea>
+      <div id="file_choices" role="group" aria-label="匹配的项目文件"></div>
       <div class="composer_toolbar"><select id="mode" aria-label="只读模式"><option value="qa" selected>只读问答</option><option value="plan">只读规划</option></select><select id="model" aria-label="官方模型"><option value="claude-opus-5-5" selected>Opus 5.5</option><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5</option></select><span class="shortcut">Ctrl + Enter</span><button id="stop" type="button" disabled>停止</button><button id="send" type="submit" aria-label="发送" title="发送" disabled>↑</button></div>
     </form>
   </footer>
@@ -59,11 +62,12 @@
     <div class="settings_content">
       <section id="connection"><h2>官方连接</h2><p class="settings_description">使用 Anthropic 官方服务。发送消息时，相关项目内容会提交给 Anthropic，并按 API 用量计费。</p>
         <div class="setting_group"><label for="key">Anthropic API Key</label><div class="key_row"><input id="key" type="password" maxlength="520" autocomplete="off" spellcheck="false" placeholder="输入 API Key"><button id="save_key" type="button">保存</button></div><p id="key_state" role="status"></p></div>
+        <div class="setting_group"><p id="connection_hint" class="settings_description">使用已保存的密钥测试当前模型，会产生少量 API 用量。</p><button id="test_connection" type="button" aria-describedby="connection_hint" disabled>测试官方连接</button><p id="connection_result" role="status"></p></div>
       </section>
       <section id="preferences" hidden><h2>显示偏好</h2><div class="setting_group"><label><input id="routine_hints" type="checkbox" checked> 显示连接、回复进度及完成提示</label></div>
         <div class="setting_group"><label><input id="minimize_to_tray" type="checkbox" disabled> 最小化到系统托盘</label></div>
         <div class="setting_group"><button id="safe_restart" type="button">安全重启</button><p id="desktop_status" role="status"></p></div></section>
-      <section id="about" hidden><h2>关于 Code Workbench</h2><dl class="versions"><div><dt>应用版本</dt><dd id="version">—</dd></div><div><dt>内置 Claude Code 运行时</dt><dd id="runtime_version">读取中…</dd></div></dl><p class="settings_description">从 GitHub Releases 获取 MSI 安装包，不会自动安装。</p><div class="setting_group"><div><button id="check_update" type="button">检查更新</button> <button id="open_update" type="button" hidden>下载 MSI</button></div><p id="update_status" role="status"></p><div id="update_notes" hidden></div></div></section>
+      <section id="about" hidden><h2>关于 Code Workbench</h2><dl class="versions"><div><dt>应用版本</dt><dd id="version">—</dd></div><div><dt>内置 Claude Code 运行时</dt><dd id="runtime_version">读取中…</dd></div></dl><div class="setting_group"><button id="copy_diagnostics" type="button">复制诊断摘要</button><p id="diagnostics_status" role="status"></p></div><p class="settings_description">从 GitHub Releases 获取 MSI 安装包，不会自动安装。</p><div class="setting_group"><div><button id="check_update" type="button">检查更新</button> <button id="open_update" type="button" hidden>下载 MSI</button></div><p id="update_status" role="status"></p><div id="update_notes" hidden></div></div></section>
     </div>
   </div>
 </dialog>

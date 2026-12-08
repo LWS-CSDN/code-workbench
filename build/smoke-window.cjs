@@ -1,5 +1,5 @@
 const { spawn } = require('node:child_process');
-const { mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
+const { mkdir, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const { once } = require('node:events');
@@ -19,6 +19,8 @@ async function seedSessions(profile) {
       { role: 'assistant', text: '打包配置在 `package.json`，安装包输出到 `release/`。' },
     ],
   }));
+  await mkdir(history[0].folder);
+  await writeFile(join(history[0].folder, 'example.ts'), 'export const example = true;\n');
   await writeFile(join(profile, 'sessions.json'), JSON.stringify({ version: 1, activeId: history[0].id, openIds: [history[0].id], history }));
 }
 
@@ -109,8 +111,11 @@ function commandClient(ws) {
     assert.match(await evaluate(`document.getElementById('key_state').textContent`), /尚未配置/);
     assert.equal(await evaluate(`document.getElementById('key').value`), '');
     if (captures) {
+      assert.equal(await evaluate(`document.getElementById('test_connection').disabled`), true);
+      assert.deepEqual(await evaluate(`window.workbench.searchFiles('sample-0', 'example')`), ['example.ts']);
       await capture(join(directory, 'connection.png'));
       await click('about_nav');
+      assert.equal(await evaluate(`document.getElementById('copy_diagnostics').checkVisibility()`), true);
       const runtime = await evaluate('window.workbench.runtimeVersion()');
       assert.match(runtime, /^\d+\.\d+\.\d+/);
       assert.equal(await evaluate(`document.getElementById('runtime_version').textContent`), runtime);

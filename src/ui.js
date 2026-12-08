@@ -26,6 +26,7 @@ function drawWorkspaceStatus() {
 }
 let changing = false;
 let savingKey = false;
+let testingConnection = false;
 let workspaceMessage = '';
 let settled = 0;
 let run;
@@ -59,7 +60,8 @@ function syncControls() {
   $('retry_save').hidden = !pending(id);
   $('retry_save').disabled = blocked || run?.id === id;
   $('configure_key').hidden = !initialized || hasKey;
-  $('save_key').disabled = !initialized || !!run || savingKey;
+  $('save_key').disabled = !initialized || !!run || savingKey || testingConnection;
+  $('test_connection').disabled = !initialized || !hasKey || savingKey || testingConnection;
   for (const button of document.querySelectorAll('#history_list button')) button.setAttribute('aria-disabled', String(blocked));
   $('sidebar_choose').disabled = blocked;
   for (const item of document.querySelectorAll('#project_list button')) item.disabled = blocked;
@@ -261,7 +263,11 @@ function applyWorkspace(next) {
     updateDraft(undefined, '');
   }
   workspace = next;
-  if (previousId !== activeId()) $('prompt').value = drafts.get(activeId()) ?? '';
+  if (previousId !== activeId()) {
+    $('prompt').value = drafts.get(activeId()) ?? '';
+    closeChoices();
+  }
+  drawAttachments();
   renderNavigation();
   renderConversation(follow);
   syncControls();
@@ -371,6 +377,10 @@ $('minimize_to_tray').onchange = async event => {
   $('desktop_status').textContent = error || '';
   box.disabled = false;
 };
+$('copy_diagnostics').onclick = async () => {
+  try { await api.copyDiagnostics(); $('diagnostics_status').textContent = '诊断摘要已复制。'; }
+  catch { $('diagnostics_status').textContent = '复制失败，请重试。'; }
+};
 $('safe_restart').onclick = async () => {
   try { await api.restart(); }
   catch { $('desktop_status').textContent = '无法重启工作台。'; }
@@ -393,7 +403,158 @@ $('history_search').oninput = () => { renderNavigation(); syncControls(); };
 $('workbench').addEventListener('pointerdown', event => {
   if (!$('history').hidden && !event.target.closest('.session_menu')) showHistory(false, false);
 });
-$('prompt').oninput = () => { updateDraft(activeId(), $('prompt').value); };
+const attachmentsById = new Map();
+let searchRevision = 0;
+let choices;
+
+function attachmentsFor(id) {
+  if (!attachmentsById.has(id)) {
+    const state = { refs: [], images: [], notice: '', missingImages: false };
+    try {
+      const saved = JSON.parse(localStorage.getItem(`composer-attachments:${id}`));
+      if (Array.isArray(saved?.refs)) state.refs = saved.refs.slice(0, 8);
+      state.missingImages = !!saved?.hadImages;
+    } catch { /* The session still works with in-memory attachments. */ }
+    attachmentsById.set(id, state);
+  }
+  return attachmentsById.get(id);
+}
+
+function persistAttachments(id, state) {
+  try {
+    const key = `composer-attachments:${id}`;
+    const hadImages = state.missingImages || state.images.length > 0;
+    if (state.refs.length || hadImages) localStorage.setItem(key, JSON.stringify({ refs: state.refs, hadImages }));
+    else localStorage.removeItem(key);
+  } catch { state.notice = '无法保存附件草稿信息。'; }
+}
+
+function refLabel(ref) {
+  return ref.path + (ref.start ? `:${ref.start}` + (ref.end && ref.end !== ref.start ? `-${ref.end}` : '') : '');
+}
+
+function drawAttachments() {
+  const id = activeId();
+  const list = $('attachments');
+  list.replaceChildren();
+  const state = id && attachmentsFor(id);
+  $('attachment_status').textContent = [state?.notice, state?.missingImages && '草稿中的图片需要重新添加。'].filter(Boolean).join(' ');
+  if (!state) return;
+  function chip(collection, item, label, content) {
+    const row = document.createElement('span');
+    const remove = button('×', () => {
+      if (activeId() !== id || run?.id === id) return;
+      collection.splice(collection.indexOf(item), 1);
+      state.notice = '';
+      persistAttachments(id, state);
+      drawAttachments();
+    });
+    remove.disabled = run?.id === id;
+    remove.setAttribute('aria-label', `移除 ${label}`);
+    row.append(content, remove);
+    list.append(row);
+  }
+  for (const ref of state.refs) chip(state.refs, ref, refLabel(ref), refLabel(ref));
+  for (const image of state.images) {
+    if (!image.data) continue;
+    const preview = document.createElement('img');
+    preview.alt = '截图';
+    preview.src = `data:${image.mime};base64,${image.data}`;
+    chip(state.images, image, '截图', preview);
+  }
+}
+
+function closeChoices() {
+  searchRevision++;
+  choices = undefined;
+  $('file_choices').replaceChildren();
+}
+
+function chooseFile(index) {
+  const input = $('prompt');
+  if (!choices || input.value !== choices.value || activeId() !== choices.id || run?.id === choices.id) return closeChoices();
+  const { id, paths, range, start, end } = choices;
+  const state = attachmentsFor(id);
+  if (state.refs.length >= 8) state.notice = '每条消息最多引用 8 处代码。';
+  else {
+    state.refs.push({ path: paths[index], ...range });
+    input.setRangeText('', start, end, 'end');
+    updateDraft(id, input.value);
+    state.notice = '';
+    persistAttachments(id, state);
+  }
+  closeChoices();
+  drawAttachments();
+  input.focus();
+}
+
+async function searchReferences() {
+  closeChoices();
+  const input = $('prompt');
+  const id = activeId();
+  const value = input.value;
+  const end = input.selectionStart;
+  const match = /(?:^|\s)@([^@\n:]*?)(?::(\d+)(?:-(\d+))?)?$/.exec(value.slice(0, end));
+  if (!id || !match || run?.id === id) return;
+  const revision = searchRevision;
+  const range = match[2] ? { start: Number(match[2]), end: Number(match[3] || match[2]) } : {};
+  if (range.start !== undefined && (!Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end) || range.start < 1 || range.end < range.start)) {
+    attachmentsFor(id).notice = '请输入有效的起止行。'; drawAttachments(); return;
+  }
+  try {
+    const paths = await api.searchFiles(id, match[1]);
+    if (revision !== searchRevision || activeId() !== id || value !== input.value || end !== input.selectionStart || !paths.length) return;
+    choices = { id, value, paths, range, start: match.index + match[0].indexOf('@'), end, index: 0 };
+    paths.forEach((path, i) => {
+      const option = button(path, () => chooseFile(i));
+      option.setAttribute('aria-current', String(i === 0));
+      $('file_choices').append(option);
+    });
+  } catch {
+    if (revision === searchRevision) { attachmentsFor(id).notice = '无法搜索项目文件。'; drawAttachments(); }
+  }
+}
+
+function acceptImages(event) {
+  const transfer = event.clipboardData || event.dataTransfer;
+  const files = Array.from(transfer.files);
+  if (!files.length) return;
+  event.preventDefault();
+  const id = activeId();
+  if (!id || run?.id === id) return;
+  const state = attachmentsFor(id);
+  const bytes = [...state.images, ...files].reduce((sum, image) => sum + image.size, 0);
+  if (files.some(file => !['image/png', 'image/jpeg'].includes(file.type))) state.notice = '请添加 PNG 或 JPEG 图片。';
+  else if (files.some(file => file.size === 0)) state.notice = '图片文件为空，请重新添加。';
+  else if (state.images.length + files.length > 4 || bytes > 8 * 1024 * 1024) state.notice = '每条消息最多 4 张图片，总计不超过 8 MiB。';
+  else {
+    state.notice = '';
+    for (const file of files) {
+      const image = { mime: file.type, size: file.size };
+      state.images.push(image);
+      const reader = new FileReader();
+      reader.onload = () => {
+        image.data = reader.result.split(',')[1];
+        state.missingImages = false;
+        persistAttachments(id, state);
+        if (activeId() === id) drawAttachments();
+      };
+      reader.onerror = () => {
+        state.images.splice(state.images.indexOf(image), 1);
+        state.notice = '无法读取图片，请重新添加。';
+        persistAttachments(id, state);
+        if (activeId() === id) drawAttachments();
+      };
+      reader.readAsDataURL(file);
+    }
+    persistAttachments(id, state);
+  }
+  drawAttachments();
+}
+$('composer').addEventListener('paste', acceptImages);
+$('composer').addEventListener('drop', acceptImages);
+$('composer').addEventListener('dragover', event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); });
+$('prompt').oninput = () => { updateDraft(activeId(), $('prompt').value); void searchReferences(); };
 for (const suggestion of document.querySelectorAll('[data-prompt]')) {
   suggestion.onclick = () => {
     $('prompt').value = suggestion.dataset.prompt;
@@ -402,11 +563,39 @@ for (const suggestion of document.querySelectorAll('[data-prompt]')) {
   };
 }
 $('prompt').addEventListener('keydown', event => {
-  if (event.ctrlKey && event.key === 'Enter' && !event.isComposing) {
+  if (event.isComposing) return;
+  if (choices && !event.ctrlKey) {
+    if (['Enter', 'Escape', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === 'Enter') return chooseFile(choices.index);
+      if (event.key === 'Escape') return closeChoices();
+      const options = $('file_choices').children;
+      options[choices.index].setAttribute('aria-current', 'false');
+      choices.index = (choices.index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+      options[choices.index].setAttribute('aria-current', 'true');
+      options[choices.index].scrollIntoView({ block: 'nearest' });
+      return;
+    }
+  }
+  if (event.key === 'Escape') closeChoices();
+  if (event.ctrlKey && event.key === 'Enter') {
     event.preventDefault();
     if (!$('send').disabled) $('composer').requestSubmit();
   }
 });
+$('test_connection').onclick = async () => {
+  if ($('test_connection').disabled) return;
+  const model = $('model').value;
+  const output = $('connection_result');
+  testingConnection = true;
+  syncControls();
+  output.textContent = `${model} · 正在测试…`;
+  try {
+    const result = await api.testConnection(model);
+    output.textContent = [result.model, result.status].filter(Boolean).join(' · ');
+  } catch { output.textContent = `${model} · 测试失败`; }
+  finally { testingConnection = false; syncControls(); }
+};
 $('save_key').onclick = async () => {
   if ($('save_key').disabled) return;
   savingKey = true;
@@ -453,7 +642,7 @@ $('stop').onclick = async () => {
 
 function restoreDraft(id, submitted) {
   const followUp = drafts.get(id);
-  const separator = followUp && !submitted.endsWith('\n') ? '\n' : '';
+  const separator = submitted && followUp && !submitted.endsWith('\n') ? '\n' : '';
   const restored = submitted + separator + (followUp ?? '');
   updateDraft(id, restored);
   if (id === activeId()) $('prompt').value = restored;
@@ -464,7 +653,9 @@ $('composer').onsubmit = async event => {
   const id = activeId();
   const draft = $('prompt').value;
   const text = draft.trim();
-  if (!text || $('send').disabled) return;
+  if ($('send').disabled) return;
+  const state = attachmentsFor(id);
+  if ((!text && !state.images.length && !state.refs.length) || state.images.some(image => !image.data)) return;
   return sendQuestion(id, draft);
 };
 
@@ -477,13 +668,24 @@ async function sendQuestion(id, draft, retryRequestId) {
     drafts.delete(id);
     $('prompt').value = '';
   }
-  run = { id, prompt: draft?.trim(), baseTurns, text: '', tools: new Map(), status: '正在连接…' };
+  const state = attachmentsFor(id);
+  const payload = {};
+  if (!retry && state.refs.length) payload.refs = state.refs;
+  if (!retry && state.images.length) payload.images = state.images.map(({ mime, data }) => ({ mime, data }));
+  const markers = [...(payload.refs || []).map(refLabel), ...(payload.images ? [`图片 × ${payload.images.length}`] : [])];
+  run = { id, prompt: [draft?.trim(), ...markers].filter(Boolean).join('\n'), baseTurns, text: '', tools: new Map(), status: '正在连接…' };
+  closeChoices();
+  drawAttachments();
   renderNavigation();
   renderConversation(true);
   syncControls();
   try {
     const result = retry ? await api.retryChat(id, retryRequestId)
-      : await api.send({ id, text: draft.trim(), model: $('model').value, mode: $('mode').value });
+      : await api.send({ id, text: draft.trim(), model: $('model').value, mode: $('mode').value, ...payload });
+    if (!retry && result.committed) {
+      attachmentsById.delete(id);
+      persistAttachments(id, { refs: [], images: [] });
+    }
     if (!retry && !result.committed) restoreDraft(id, draft);
     // Selection belongs to the workspace controls. Only merge the sending session here.
     const origin = result.workspace.history.find(entry => entry.id === id);
@@ -497,6 +699,7 @@ async function sendQuestion(id, draft, retryRequestId) {
   } finally {
     settled++;
     run = undefined;
+    drawAttachments();
     renderNavigation();
     renderConversation(atBottom());
     syncControls();
