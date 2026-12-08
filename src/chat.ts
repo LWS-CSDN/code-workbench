@@ -2,7 +2,9 @@ import { realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk' with { 'resolution-mode': 'import' };
 
-type ChatInput = { cwd: string; key: string; resume?: string; abort: AbortController; configDir: string; binary?: string };
+export const models = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'] as const;
+export type Controls = { model?: typeof models[number]; mode?: 'qa' | 'plan' };
+type ChatInput = Controls & { cwd: string; key: string; resume?: string; abort: AbortController; configDir: string; binary?: string };
 const readTools = ['Read', 'Glob', 'Grep'] as const;
 type ReadTool = typeof readTools[number];
 export type ToolEvent = { kind: 'tool'; tool: ReadTool; index: number; status: 'started' | 'finished' };
@@ -18,7 +20,9 @@ export function chatOptions(input: ChatInput, parent: NodeJS.ProcessEnv = proces
   return {
     cwd: input.cwd, resume: input.resume, abortController: input.abort,
     pathToClaudeCodeExecutable: input.binary, includePartialMessages: true, maxTurns: 12, verbatimPrompts: true,
-    model: 'claude-opus-5-5', tools: [...readTools], allowedTools: [...readTools], permissionMode: 'dontAsk',
+    model: input.model ?? models[0],
+    ...(input.mode === 'plan' && { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: '以只读方式分析当前项目，给出带有依据、步骤和验证方法的实施计划。不要执行计划。' } }),
+    tools: [...readTools], allowedTools: [...readTools], permissionMode: 'dontAsk',
     settingSources: [], strictMcpConfig: true, mcpServers: {}, plugins: [],
     env: { ...env, ANTHROPIC_API_KEY: input.key, CLAUDE_CONFIG_DIR: input.configDir, DISABLE_UPDATES: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
     hooks: { PreToolUse: [{ hooks: [async (event) => {

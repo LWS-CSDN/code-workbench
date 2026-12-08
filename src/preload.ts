@@ -3,6 +3,7 @@ import type { SendRequest, SendResult, WorkbenchEvent, WorkbenchState, Workspace
 
 contextBridge.exposeInMainWorld('workbench', {
   state: (): Promise<WorkbenchState> => ipcRenderer.invoke('workbench:state'),
+  runtimeVersion: (): Promise<string | null> => ipcRenderer.invoke('workbench:runtime-version'),
   saveKey: (value: string): Promise<string> => ipcRenderer.invoke('workbench:key', value),
   chooseFolder: (): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:folder'),
   newSession: (): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:new'),

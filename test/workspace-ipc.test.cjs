@@ -70,6 +70,38 @@ function fixture(t, { lock = true } = {}) {
   };
 }
 
+test('official request controls reach the readonly SDK and reject unknown selections before saving', async t => {
+  const app = fixture(t);
+  const requests = [];
+  globalThis.__workbenchFakeQuery = ({ options }) => {
+    requests.push(options);
+    return Object.assign((async function* () { yield { type: 'result', subtype: 'success', result: 'ok' }; })(), { close() {} });
+  };
+  await app.start();
+  const id = (await app.invoke('folder')).workspace.activeId;
+  for (const controls of [{ model: 'other' }, { mode: 'write' }]) {
+    const rejected = await app.invoke('chat', { id, text: 'question', ...controls });
+    assert.equal(rejected.committed, false);
+    assert.deepEqual(rejected.workspace.history[0].turns, []);
+  }
+  for (const [model, mode] of [['claude-sonnet-5-5', 'plan'], ['claude-haiku-5-5', 'qa']]) {
+    const result = await app.invoke('chat', { id, text: 'question', model, mode });
+    assert.equal(result.error, undefined);
+    const options = requests.at(-1);
+    assert.equal(options.model, model);
+    assert.deepEqual(options.tools, ['Read', 'Glob', 'Grep']);
+    assert.deepEqual(options.allowedTools, options.tools);
+    if (mode === 'plan') assert.match(options.systemPrompt.append, /计划|规划/);
+  }
+});
+
+test('runtime version rejects arguments and reports unavailable for an invalid bundled binary', async t => {
+  const app = fixture(t);
+  await app.start();
+  await assert.rejects(app.invoke('runtime-version', 'alternate'), /无效/);
+  assert.equal(await app.invoke('runtime-version'), null);
+});
+
 test('第二个实例退出前不会读取或迁移历史', async (t) => {
   const app = fixture(t, { lock: false });
   writeFileSync(join(app.data, 'session.json'), JSON.stringify({ folder: app.data, turns: [] }));

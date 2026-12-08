@@ -16,6 +16,11 @@ let settled = 0;
 let run;
 let streamContent;
 let settingsEntry;
+let allProjects = false;
+let showRoutine = true;
+try { showRoutine = localStorage.getItem('routineHints') !== 'off'; } catch { /* Optional display preference. */ }
+$('routine_hints').checked = showRoutine;
+const routineMessages = new Set(['正在连接…', '正在回复…', '正在停止…', '回复完成。', '回复已保存。']);
 
 const activeId = () => workspace.activeId;
 const activeSession = () => workspace.history.find(entry => entry.id === activeId());
@@ -37,9 +42,11 @@ function syncControls() {
   $('retry_save').disabled = blocked || run?.id === id;
   $('configure_key').hidden = !initialized || hasKey;
   $('save_key').disabled = !initialized || !!run || savingKey;
-  for (const button of document.querySelectorAll('#session_tabs button')) button.disabled = blocked;
   for (const button of document.querySelectorAll('#history_list button')) button.setAttribute('aria-disabled', String(blocked));
-  $('status').textContent = (run && run.id === id ? run.status : messages.get(id)) ||
+  $('sidebar_choose').disabled = blocked;
+  for (const item of document.querySelectorAll('#project_list button')) item.disabled = blocked;
+  const status = (run && run.id === id ? run.status : messages.get(id));
+  $('status').textContent = (showRoutine || !routineMessages.has(status) ? status : '') ||
     (id ? (!hasKey ? '请先配置 API Key。' : '') : '选择项目以开始对话。');
   $('workspace_status').textContent = storageError || workspaceMessage;
   $('workspace_status').hidden = !storageError && !workspaceMessage;
@@ -53,84 +60,101 @@ function button(text, action) {
   return element;
 }
 
-function renderNavigation() {
-  const tabs = $('session_tabs');
-  const focusedElement = document.activeElement;
-  const focused = tabs.contains(focusedElement) ? focusedElement.dataset : undefined;
-  let replacement;
-  tabs.replaceChildren();
-  for (const id of workspace.openIds) {
-    const entry = workspace.history.find(session => session.id === id);
-    if (!entry) continue;
-    const title = sessionTitle(entry);
-    const isRunning = run?.id === id;
-    const tab = document.createElement('div');
-    tab.className = 'session_tab';
-    const select = button('', () => { void selectSession(id); });
-    select.dataset.sessionId = id;
-    const label = document.createElement('span');
-    label.className = 'tab_title';
-    label.textContent = title;
-    select.append(label);
-    select.title = isRunning ? `${title} · 正在运行` : title;
-    select.setAttribute('aria-current', id === activeId() ? 'true' : 'false');
-    if (isRunning) {
-      const badge = document.createElement('span');
-      badge.className = 'run_dot';
-      badge.setAttribute('aria-hidden', 'true');
-      select.append(badge);
-      select.setAttribute('aria-label', `${title}，正在运行`);
-    }
-    const close = button('×', async () => {
-      const hadFocus = document.activeElement === close;
-      const closed = await changeWorkspace(() => api.closeSession(id), '无法关闭会话。');
-      if (closed && hadFocus && document.activeElement === document.body) {
-        (tabs.querySelector('[aria-current="true"]') || $('choose')).focus({ preventScroll: true });
-      }
-    });
-    close.className = 'close_tab';
-    close.dataset.closeId = id;
-    close.setAttribute('aria-label', `关闭 ${title}`);
-    tab.append(select, close);
-    tabs.append(tab);
-    if (focused?.sessionId === id) replacement = select;
-    if (focused?.closeId === id) replacement = close;
-  }
-  if (focused?.closeId && !replacement) replacement = tabs.querySelector('[aria-current="true"]') || $('choose');
-  replacement?.focus({ preventScroll: true });
-
-  const history = $('history_list');
-  if ($('history').hidden) return;
-  const historyFocus = history.contains(focusedElement) ? focusedElement.dataset.sessionId : undefined;
-  let historyReplacement;
-  history.replaceChildren();
+function renderProjects() {
+  if ($('sidebar').hidden) return;
+  const list = $('project_list');
+  const focused = list.contains(document.activeElement) && document.activeElement.dataset.sessionId;
+  list.replaceChildren();
+  const groups = new Map();
   const entries = [...workspace.history].sort((a, b) => b.updatedAt - a.updatedAt);
-  if (!entries.length) history.textContent = '暂无会话';
   for (const entry of entries) {
-    const item = button('', () => { void selectSession(entry.id, true); });
-    item.dataset.sessionId = entry.id;
-    const title = document.createElement('strong');
-    title.textContent = sessionTitle(entry);
-    const detail = document.createElement('small');
-    detail.textContent = `${projectName(entry.folder)} · ${dateFormat.format(entry.updatedAt)}`;
-    item.append(title, detail);
-    history.append(item);
-    if (historyFocus === entry.id) historyReplacement = item;
+    if (!allProjects && entry.folder !== activeSession()?.folder) continue;
+    if (!groups.has(entry.folder)) groups.set(entry.folder, []);
+    groups.get(entry.folder).push(entry);
   }
-  if (historyFocus) (historyReplacement || $('history_title')).focus({ preventScroll: true });
+  if (!groups.size) list.textContent = '选择项目目录后，可在这里浏览对话。';
+  for (const [folder, sessions] of groups) {
+    const heading = document.createElement('h3');
+    heading.textContent = projectName(folder);
+    heading.title = folder;
+    list.append(heading);
+    for (const entry of sessions) {
+      const item = button(sessionTitle(entry), () => changeWorkspace(() => api.openSession(entry.id), '无法打开会话。'));
+      item.title = sessionTitle(entry);
+      item.dataset.sessionId = entry.id;
+      item.setAttribute('aria-current', String(entry.id === activeId()));
+      list.append(item);
+      if (focused === entry.id) item.focus({ preventScroll: true });
+    }
+  }
+}
+
+function renderNavigation() {
+  renderProjects();
+  if ($('history').hidden) return;
+  const list = $('history_list');
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset : {};
+  const query = $('history_search').value.trim().toLocaleLowerCase();
+  const entries = workspace.history.filter(entry => `${sessionTitle(entry)} ${entry.folder}`.toLocaleLowerCase().includes(query))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  list.replaceChildren();
+  if (!entries.length) list.textContent = query ? '没有匹配的会话' : '暂无会话';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  let previousGroup;
+  let replacement;
+  for (const entry of entries) {
+    const group = entry.updatedAt >= today ? '今天' : entry.updatedAt >= yesterday ? '昨天' : '更早';
+    if (group !== previousGroup) {
+      const heading = document.createElement('h3');
+      heading.textContent = group;
+      list.append(heading);
+      previousGroup = group;
+    }
+    const row = document.createElement('div');
+    row.className = 'history_row';
+    const title = sessionTitle(entry);
+    const item = button('', async () => {
+      if (await changeWorkspace(() => api.openSession(entry.id), '无法打开会话。')) showHistory(false);
+    });
+    item.dataset.sessionId = entry.id;
+    item.setAttribute('aria-current', String(entry.id === activeId()));
+    const label = document.createElement('span');
+    label.textContent = title;
+    const detail = document.createElement('small');
+    detail.textContent = run?.id === entry.id ? '运行中' : dateFormat.format(entry.updatedAt);
+    item.title = `${projectName(entry.folder)} · ${detail.textContent}`;
+    item.append(label, detail);
+    row.append(item);
+    if (focused.sessionId === entry.id) replacement = item;
+    if (workspace.openIds.includes(entry.id)) {
+      const close = button('×', async () => {
+        if (await changeWorkspace(() => api.closeSession(entry.id), '无法关闭会话。') && !activeId()) {
+          showHistory(false, false);
+          $('choose').focus();
+        }
+      });
+      close.dataset.closeId = entry.id;
+      close.setAttribute('aria-label', `关闭 ${title}`);
+      row.append(close);
+      if (focused.closeId === entry.id) replacement = close;
+    }
+    list.append(row);
+  }
+  if (focused.sessionId || focused.closeId) (replacement || list.querySelector('[aria-current="true"]') || $('history_search')).focus({ preventScroll: true });
 }
 
 function addTurn(role, text) {
   const article = document.createElement('article');
   article.dataset.role = role;
-  const label = document.createElement('div');
-  label.className = 'turn_label';
-  label.textContent = role === 'user' ? '你' : 'AI';
+  article.setAttribute('aria-label', role === 'user' ? '你' : 'AI');
   const content = document.createElement('div');
   content.className = 'turn_text';
   if (role === 'assistant' && text) renderMarkdown(content, text);
   else content.textContent = text;
-  article.append(label, content);
+  article.append(content);
   $('turns').append(article);
   return content;
 }
@@ -143,7 +167,9 @@ function drawTools() {
   if (!visible) return;
   for (const { tool, status } of run.tools.values()) {
     const card = document.createElement('li');
-    card.textContent = `${tool} · ${status === 'finished' ? '已结束' : '运行中'}`;
+    const name = document.createElement('strong');
+    name.textContent = tool;
+    card.append(name, status === 'finished' ? '已结束' : '运行中');
     list.append(card);
   }
 }
@@ -161,8 +187,7 @@ function renderConversation(follow = false) {
   const turns = current?.baseTurns ?? session?.turns ?? [];
   $('active_title').textContent = session ? sessionTitle(session) : 'AI 对话';
   $('active_title').title = $('active_title').textContent;
-  $('folder').textContent = session?.folder ?? '选择本地文件夹开始';
-  $('folder').title = session?.folder ?? '';
+  $('choose').title = session ? `选择项目 · ${session.folder}` : '选择项目';
   $('turns').replaceChildren();
   $('welcome').hidden = !!(turns.length || current);
   $('welcome_hint').textContent = session ? '问一个关于当前项目的问题，或试试下面的提问。' : '选择本地项目，让 AI 帮你读懂代码。';
@@ -185,7 +210,6 @@ function applyWorkspace(next) {
   renderNavigation();
   renderConversation(follow);
   syncControls();
-  if (previousId !== activeId()) $('session_tabs').querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 async function changeWorkspace(invoke, failure, retryId) {
@@ -214,33 +238,36 @@ async function changeWorkspace(invoke, failure, retryId) {
 function showHistory(open, focus = true) {
   $('history').hidden = !open;
   $('history_toggle').setAttribute('aria-expanded', String(open));
-  if (open) renderNavigation();
+  if (open) {
+    $('history_search').value = '';
+    renderNavigation();
+  }
   syncControls();
-  if (focus) $(open ? 'history_title' : 'history_toggle').focus();
+  if (focus) $(open ? 'history_search' : 'history_toggle').focus();
 }
 
-async function selectSession(id, fromHistory = false) {
-  if (id !== activeId() || fromHistory) {
-    const opened = await changeWorkspace(() => api.openSession(id), '无法打开会话。');
-    if (!opened) return;
+function selectSettings(section) {
+  if (section === 'about') {
+    api.runtimeVersion().then(version => { $('runtime_version').textContent = version || '版本不可用'; })
+      .catch(() => { $('runtime_version').textContent = '版本不可用'; });
   }
-  if (fromHistory) showHistory(false);
-  else $('session_tabs').querySelector('[aria-current="true"]')?.focus();
+  for (const id of ['connection', 'preferences', 'about']) {
+    $(id).hidden = id !== section;
+    $(`${id}_nav`).setAttribute('aria-current', String(id === section));
+  }
 }
 
 function showSettings(entry) {
   settingsEntry = entry;
   showHistory(false, false);
-  $('workbench').hidden = true;
-  $('settings').hidden = false;
+  selectSettings('connection');
+  $('settings').showModal();
   $('settings_title').focus();
 }
 
 function closeSettings() {
   $('key').value = '';
-  $('settings').hidden = true;
-  $('workbench').hidden = false;
-  if (run && run.id === activeId()) scrollToBottom();
+  $('settings').close();
   (settingsEntry?.hidden ? $('settings_toggle') : settingsEntry)?.focus();
 }
 
@@ -250,6 +277,35 @@ function drawKey(saved) {
   syncControls();
 }
 
+function toggleSidebar() {
+  const open = $('sidebar').hidden;
+  $('sidebar').hidden = !open;
+  $('sidebar_toggle').setAttribute('aria-expanded', String(open));
+  if (open) {
+    showHistory(false, false);
+    renderProjects();
+    syncControls();
+    $('current_project').focus();
+  } else $('sidebar_toggle').focus();
+}
+$('sidebar_toggle').onclick = toggleSidebar;
+$('sidebar_close').onclick = toggleSidebar;
+$('sidebar_choose').onclick = () => $('choose').click();
+for (const id of ['current_project', 'all_projects']) {
+  $(id).onclick = () => {
+    allProjects = id === 'all_projects';
+    $('current_project').setAttribute('aria-pressed', String(!allProjects));
+    $('all_projects').setAttribute('aria-pressed', String(allProjects));
+    renderProjects();
+    syncControls();
+  };
+}
+$('routine_hints').onchange = () => {
+  showRoutine = $('routine_hints').checked;
+  try { localStorage.setItem('routineHints', showRoutine ? 'on' : 'off'); } catch { /* Available for this window. */ }
+  syncControls();
+};
+$('preferences_nav').onclick = () => selectSettings('preferences');
 $('history_toggle').onclick = () => showHistory($('history').hidden);
 $('settings_toggle').onclick = () => showSettings($('settings_toggle'));
 $('configure_key').onclick = () => showSettings($('configure_key'));
@@ -257,7 +313,16 @@ $('settings_close').onclick = closeSettings;
 $('workbench').addEventListener('keydown', event => {
   if (event.key === 'Escape' && !$('history').hidden) showHistory(false);
 });
-$('settings').addEventListener('keydown', event => { if (event.key === 'Escape') closeSettings(); });
+$('settings').addEventListener('keydown', event => {
+  if (event.key === 'Escape') { event.preventDefault(); closeSettings(); }
+});
+$('settings').addEventListener('cancel', event => { event.preventDefault(); closeSettings(); });
+$('connection_nav').onclick = () => selectSettings('connection');
+$('about_nav').onclick = () => selectSettings('about');
+$('history_search').oninput = () => { renderNavigation(); syncControls(); };
+$('workbench').addEventListener('pointerdown', event => {
+  if (!$('history').hidden && !event.target.closest('.session_menu')) showHistory(false, false);
+});
 $('prompt').oninput = () => { drafts.set(activeId(), $('prompt').value); };
 for (const suggestion of document.querySelectorAll('[data-prompt]')) {
   suggestion.onclick = () => {
@@ -328,7 +393,7 @@ $('composer').onsubmit = async event => {
   renderConversation(true);
   syncControls();
   try {
-    const result = await api.send({ id, text });
+    const result = await api.send({ id, text, model: $('model').value, mode: $('mode').value });
     if (!result.committed) restoreDraft(id, draft);
     // Selection belongs to the workspace controls. Only merge the sending session here.
     const origin = result.workspace.history.find(entry => entry.id === id);

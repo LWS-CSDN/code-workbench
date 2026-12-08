@@ -16,7 +16,10 @@ if (process.versions.electron) {
 } else {
   const { test } = require('node:test');
   for (const [scenario, name] of Object.entries({
+    combined: 'project scope changes visible sessions and composer selections reach IPC',
     layout: 'workspace layout, history and settings work at normal and minimum width',
+    history: 'title dropdown groups sessions by local date and filters by title',
+    modal: 'settings opens above the conversation and Escape restores toolbar focus',
     markdown: 'persisted and streamed Markdown produce safe semantic DOM',
     stream: 'switching, stopping and retrying preserve session drafts and current workspace state',
   })) {
@@ -67,6 +70,7 @@ async function runWindow(scenario) {
     activeId: 'alpha', openIds: ['alpha', 'beta'], pendingIds: [],
     history: [session('alpha', scenario === 'markdown' ? [user('# literal'), assistant(markdown)] : [user('Later alpha prompt')]), session('beta', [user('Beta title')], 2000)],
   };
+  if (scenario === 'history') workspace.history[0].updatedAt = Date.now();
   if (scenario === 'stream') workspace.history[0].title = 'Alpha title';
   let hasKey = scenario !== 'layout';
   let running;
@@ -103,7 +107,10 @@ async function runWindow(scenario) {
     if (workspace.activeId === id) workspace.activeId = workspace.openIds.at(-1);
     return snapshot();
   });
-  handle('chat', ({ id, text }) => new Promise(resolve => {
+  handle('runtime-version', () => '2.1.337');
+  let controls;
+  handle('chat', ({ id, text, ...selected }) => new Promise(resolve => {
+    controls = selected;
     const entry = workspace.history.find(entry => entry.id === id);
     entry.title ??= text;
     entry.turns.push(user(text));
@@ -149,11 +156,55 @@ async function runWindow(scenario) {
   const pick = (container, id) => read(`document.querySelector('#${container} [data-session-id="${id}"]')?.click()`);
   await window.loadFile(join(root, 'src', 'index.html'));
 
+  if (scenario === 'combined') {
+    await until(`document.getElementById('active_title').textContent.includes('alpha')`, 'initial session missing');
+    await click('sidebar_toggle');
+    const ids = () => read(`[...document.querySelectorAll('#project_list [data-session-id]')].map(b => b.dataset.sessionId)`);
+    assert.deepEqual(await ids(), ['alpha']);
+    await click('all_projects');
+    assert.deepEqual(await ids(), ['beta', 'alpha']);
+    await pick('project_list', 'beta');
+    await until(`document.getElementById('turns').textContent.includes('Beta title')`, 'other project did not open');
+    await click('sidebar_toggle');
+    assert.equal(await read(`document.getElementById('sidebar').hidden`), true);
+    await set('model', 'claude-sonnet-5-5');
+    await set('mode', 'plan');
+    await set('prompt', 'design steps');
+    await click('send');
+    await wait(() => running, 'request missing');
+    assert.deepEqual(controls, { model: 'claude-sonnet-5-5', mode: 'plan' });
+    await click('settings_toggle');
+    await click('preferences_nav');
+    await click('routine_hints');
+    await click('about_nav');
+    await until(`document.getElementById('runtime_version').textContent === '2.1.337'`, 'runtime version missing');
+    await click('settings_close');
+    assert.equal(await read(`document.getElementById('status').textContent`), '');
+    finish('partial', '无法保存回复。');
+    await until(`document.getElementById('status').textContent.includes('无法保存')`, 'error hidden');
+  }
+  if (scenario === 'history') {
+    await click('history_toggle');
+    assert.equal(await read(`document.activeElement.id`), 'history_search', 'opening history focuses its search field');
+    assert.deepEqual(await read(`[...document.querySelectorAll('#history_list h3')].map(h => h.textContent)`), ['今天', '更早']);
+    await set('history_search', 'BETA');
+    assert.deepEqual(await read(`[...document.querySelectorAll('#history_list [data-session-id]')].map(b => b.dataset.sessionId)`), ['beta']);
+    await pick('history_list', 'beta');
+    await until(`document.getElementById('history').hidden && document.activeElement.id === 'history_toggle'`, 'selection did not dismiss history and return focus');
+  }
+  if (scenario === 'modal') {
+    await click('settings_toggle');
+    assert.equal(await read(`!!document.querySelector('dialog#settings:modal') && !document.getElementById('workbench').hidden`), true, 'conversation must remain visible behind modal');
+    await click('about_nav');
+    assert.equal(await read(`document.getElementById('version').checkVisibility()`), true);
+    await read(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
+    assert.equal(await read(`!document.querySelector(':modal') && document.activeElement.id === 'settings_toggle'`), true);
+  }
   if (scenario === 'layout') {
     await until(`document.getElementById('version').textContent === '0.3.0'`, 'window did not initialize');
     assert.equal(await read(`document.getElementById('send').disabled`), true);
     await click('settings_toggle');
-    assert.equal(await read(`document.querySelector('main#settings:not([hidden])') !== null && document.getElementById('workbench').hidden`), true, 'settings must replace the conversation page');
+    assert.equal(await read(`!!document.querySelector('#settings:modal') && document.getElementById('workbench').checkVisibility()`), true, 'settings must overlay the conversation');
     assert.equal(await read(`document.getElementById('key').value`), '');
     await set('key', 'fixture-key');
     await click('save_key');
@@ -161,14 +212,14 @@ async function runWindow(scenario) {
     await click('settings_close');
     await read(`document.querySelector('[data-prompt]').click()`);
     await click('choose');
-    await until(`!!document.querySelector('#session_tabs [data-session-id="alpha"]')`, 'chosen project did not open a tab');
+    await until(`document.getElementById('active_title').textContent === '新对话'`, 'chosen project did not open');
     assert.match(await read(`document.getElementById('prompt').value`), /目录结构/, 'choosing the first project discarded the draft');
     for (const width of [1050, 560]) {
       window.setSize(width, width === 560 ? 480 : 760);
       await until(`innerWidth ${width === 560 ? '<= 560' : '> 560'}`, 'window viewport did not resize');
       assert.equal(await read(`(() => {
         const rect = id => document.getElementById(id).getBoundingClientRect();
-        return document.documentElement.scrollWidth <= innerWidth && rect('session_tabs').top < rect('conversation').top &&
+        return document.documentElement.scrollWidth <= innerWidth && !document.getElementById('session_tabs') && rect('conversation').top === 42 &&
           rect('conversation').bottom <= rect('composer').top && rect('composer').bottom <= innerHeight;
       })()`), true, `chat at ${width}px`);
       await click('settings_toggle');
@@ -176,20 +227,22 @@ async function runWindow(scenario) {
       await click('settings_close');
     }
     await click('reset');
-    await until(`!!document.querySelector('#session_tabs [data-session-id="beta"][aria-current="true"]')`, 'new tab did not select its session');
-    await read(`document.querySelector('#session_tabs [data-close-id="alpha"]').focus(); document.activeElement.click()`);
-    await until(`!document.querySelector('#session_tabs [data-session-id="alpha"]')`, 'closing a tab did not remove it');
-    assert.equal(await read(`document.activeElement.dataset.sessionId`), 'beta', 'closing a focused tab should focus the selected tab');
+    await wait(() => workspace.activeId === 'beta', 'new session did not open');
     await click('history_toggle');
+    await until(`!!document.querySelector('#history_list [data-session-id="beta"][aria-current="true"]')`, 'new session was not selected');
+    await read(`document.querySelector('[data-close-id="alpha"]').focus(); document.activeElement.click()`);
+    await until(`!document.querySelector('[data-close-id="alpha"]')`, 'alpha did not close');
+    assert.equal(await read(`document.activeElement.dataset.sessionId`), 'beta', 'closing a focused session should focus the selected session');
     assert.equal(await read(`document.querySelector('#history_list [data-session-id]')?.dataset.sessionId`), 'beta');
     await pick('history_list', 'alpha');
-    await until(`!!document.querySelector('#session_tabs [data-session-id="alpha"][aria-current="true"]')`, 'history did not restore the closed tab');
+    await until(`document.getElementById('history').hidden`, 'history did not restore the closed session');
     assert.match(await read(`document.getElementById('prompt').value`), /目录结构/);
     await click('send');
     await wait(() => running?.id === 'alpha', 'reopened composer did not send');
     assert.match(await read(`document.getElementById('active_title').textContent`), /目录结构/, 'first prompt must identify the running conversation');
     finish('done');
     await until(`!document.getElementById('send').disabled`, 'request did not finish');
+    await click('history_toggle');
     await read(`document.querySelector('[data-close-id="beta"]').click()`);
     await until(`!document.querySelector('[data-close-id="beta"]')`, 'beta did not close');
     await read(`document.querySelector('[data-close-id="alpha"]').focus(); document.activeElement.click()`);
@@ -230,13 +283,15 @@ async function runWindow(scenario) {
     event({ id: 'alpha', kind: 'tool', tool: 'Read', index: 0, status: 'finished', text: 'private completion' });
     await until(`document.getElementById('tool_activity').textContent.includes('已结束')`, 'matching tool completion missing');
     assert.doesNotMatch(await read(`document.getElementById('tool_activity').textContent`), /private completion/);
-    await pick('session_tabs', 'beta');
+    await click('history_toggle');
+    await pick('history_list', 'beta');
     await until(`document.getElementById('active_title').textContent === 'Beta title'`, 'cannot switch away while running');
     assert.equal(await read(`document.getElementById('stop').disabled && document.getElementById('send').disabled`), true);
     await set('prompt', 'beta draft');
     event({ id: 'alpha', kind: 'text', text: 'alpha partial' });
     assert.doesNotMatch(await read(`document.getElementById('turns').textContent`), /alpha partial/);
-    await pick('session_tabs', 'alpha');
+    await click('history_toggle');
+    await pick('history_list', 'alpha');
     await until(`document.getElementById('turns').textContent.includes('alpha partial')`, 'origin lost stream while inactive');
     assert.equal(await read(`document.getElementById('prompt').value`), 'alpha draft');
     assert.equal(await read(`[...document.querySelectorAll('#turns article')].filter(turn => turn.textContent.includes('sent from alpha')).length`), 1);
@@ -253,22 +308,23 @@ async function runWindow(scenario) {
     assert.equal(await read(`document.getElementById('retry_save').hidden`), false);
     await click('retry_save');
     await until(`document.getElementById('retry_save').hidden`, 'retry did not clear the pending state');
-    await pick('session_tabs', 'beta');
+    await click('history_toggle');
+    await pick('history_list', 'beta');
     await until(`document.getElementById('prompt').value === 'beta draft'`, 'beta draft was lost');
     assert.doesNotMatch(await read(`document.getElementById('status').textContent + document.getElementById('turns').textContent`), /alpha partial|已停止|回复已保存/);
     await click('send');
     await wait(() => running?.id === 'beta', 'beta draft was not sent');
     const deliver = finish('beta answer', undefined, true);
-    await read(`document.querySelector('#session_tabs [data-close-id="beta"]').click()`);
+    await click('history_toggle');
+    await read(`document.querySelector('#history_list [data-close-id="beta"]').click()`);
     await until(`document.getElementById('active_title').textContent === 'Alpha title'`, 'closing the running tab did not select alpha');
     event({ id: 'beta', kind: 'text', text: 'late beta chunk' });
     assert.doesNotMatch(await read(`document.getElementById('turns').textContent`), /late beta chunk/);
-    await click('history_toggle');
     await read(`document.querySelector('#history_list [data-session-id="beta"]').focus()`);
     deliver();
     await until(`!document.getElementById('send').disabled`, 'closing the running tab left the composer busy');
     assert.equal(await read(`document.activeElement.closest('#history_list') && document.activeElement.dataset.sessionId`), 'beta', 'a background completion stole history focus');
-    assert.equal(await read(`document.querySelector('#session_tabs [data-session-id="beta"]') === null`), true, 'stale send snapshot reopened beta');
+    assert.equal(await read(`document.querySelector('#history_list [data-close-id="beta"]') === null`), true, 'stale send snapshot reopened beta');
     await pick('history_list', 'beta');
     await until(`document.getElementById('turns').textContent.includes('beta answer')`, 'history lost the completed answer from the closed tab');
     assert.equal(await read(`document.getElementById('prompt').value`), '');

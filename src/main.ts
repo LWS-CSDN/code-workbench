@@ -1,7 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage } from 'electron';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
-import { chatOptions, relayChat, type ToolEvent } from './chat.js';
+import { execFile } from 'node:child_process';
+import { chatOptions, models, type Controls, relayChat, type ToolEvent } from './chat.js';
 import { SessionStore, type Session, type Turn, type Workspace } from './session-store.js';
 
 export type RendererWorkspace = Omit<Workspace, 'history'> & {
@@ -11,7 +12,7 @@ export type RendererWorkspace = Omit<Workspace, 'history'> & {
 export type WorkspaceResult = { workspace: RendererWorkspace; error?: string };
 type TerminalOutcome = { id: string; requestId: number; message: string };
 export type WorkbenchState = { version: string; hasKey: boolean; workspace: RendererWorkspace; storageError?: string; busyId?: string; busyRequestId?: number; outcomes: TerminalOutcome[] };
-export type SendRequest = { id: string; text: string };
+export type SendRequest = Controls & { id: string; text: string };
 export type SendResult = WorkspaceResult & { id?: string; committed: boolean };
 export type WorkbenchEvent = { id: string } & ({ kind: 'text'; text: string } | ToolEvent);
 
@@ -27,7 +28,10 @@ function localId(value: unknown): value is string {
 
 function sendRequest(value: unknown): value is SendRequest {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-    && Object.keys(value).length === 2 && Object.hasOwn(value, 'id') && Object.hasOwn(value, 'text')
+    && Object.keys(value).every(key => ['id', 'text', 'model', 'mode'].includes(key))
+    && (!('model' in value) || models.some(model => model === value.model))
+    && (!('mode' in value) || value.mode === 'qa' || value.mode === 'plan')
+    && Object.hasOwn(value, 'id') && Object.hasOwn(value, 'text')
     && 'id' in value && localId(value.id) && 'text' in value && typeof value.text === 'string';
 }
 
@@ -102,6 +106,17 @@ async function start() {
       version: app.getVersion(), hasKey: existsSync(keyFile), workspace: workspace(), storageError,
       busyId: active?.id, busyRequestId: active?.requestId, outcomes: [...outcomes.values()],
     };
+  });
+  let runtimeVersion: Promise<string | null> | undefined;
+  handle('runtime-version', args => {
+    if (args.length) throw new Error(invalidRequest);
+    runtimeVersion ??= new Promise<string | null>(resolve => {
+      execFile(binary, ['--version'], {
+        cwd: data, windowsHide: true, shell: false, timeout: 3000, maxBuffer: 2048,
+        env: { SystemRoot: process.env.SystemRoot, CLAUDE_CONFIG_DIR: configDir, DISABLE_UPDATES: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+      }, (error, stdout) => resolve(error ? null : /^(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)(?:\s+\(Claude Code\))?$/i.exec(stdout.trim())?.[1] ?? null));
+    }).catch(() => null);
+    return runtimeVersion;
   });
   handle('key', (args) => {
     const [value] = args;
@@ -207,7 +222,7 @@ async function start() {
       mkdirSync(configDir, { recursive: true });
       const { query } = await import('@anthropic-ai/claude-agent-sdk');
       if (!abort.signal.aborted) {
-        const stream = query({ prompt, options: chatOptions({ cwd, key, abort, resume: sdkSessionId, configDir, binary }) });
+        const stream = query({ prompt, options: chatOptions({ cwd, key, abort, resume: sdkSessionId, configDir, binary, model: value.model, mode: value.mode ?? 'qa' }) });
         try {
           const ok = await relayChat(stream, (event) => {
             if (abort.signal.aborted) return;
