@@ -1,6 +1,6 @@
 {
   "name": "code-workbench",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "private": true,
   "license": "Apache-2.0",
   "description": "独立的 Windows AI 编程工作台",
@@ -27,6 +27,7 @@
     },
     "files": [
       "dist/**",
+      "build/icon.ico",
       "src/index.html",
       "src/style.css",
       "src/markdown.js",

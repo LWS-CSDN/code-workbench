@@ -14,8 +14,7 @@ let draftError = '';
 function updateDraft(id, text) {
   if (text) drafts.set(id, text);
   else drafts.delete(id);
-  if (!id) return;
-  try { draftError = api.saveDraft(id, text); }
+  try { draftError = api.saveDraft(id ?? '', text); }
   catch { draftError = '无法保存草稿，本次编辑仍保留在窗口中。'; }
   drawWorkspaceStatus();
 }
@@ -51,8 +50,11 @@ function syncControls() {
   const id = activeId();
   const blocked = !initialized || !!storageError || changing;
   $('send').disabled = blocked || !id || !hasKey || !!run || pending(id);
+  const retry = $('turns').querySelector('[data-retry-request]');
+  if (retry) retry.disabled = $('send').disabled;
   $('stop').disabled = !run || run.id !== id || run.stopping;
   $('choose').disabled = blocked;
+  $('export_session').disabled = blocked || !id;
   $('reset').disabled = blocked || !id;
   $('retry_save').hidden = !pending(id);
   $('retry_save').disabled = blocked || run?.id === id;
@@ -110,10 +112,8 @@ function renderNavigation() {
   const list = $('history_list');
   const focused = list.contains(document.activeElement) ? document.activeElement.dataset : {};
   const query = $('history_search').value.trim().toLocaleLowerCase();
-  const entries = workspace.history.filter(entry => `${sessionTitle(entry)} ${entry.folder}`.toLocaleLowerCase().includes(query))
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const entries = [...workspace.history].sort((a, b) => b.updatedAt - a.updatedAt);
   list.replaceChildren();
-  if (!entries.length) list.textContent = query ? '没有匹配的会话' : '暂无会话';
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const yesterday = new Date(today);
@@ -121,6 +121,14 @@ function renderNavigation() {
   let previousGroup;
   let replacement;
   for (const entry of entries) {
+    const hits = [];
+    if (query) {
+      entry.turns.forEach((turn, index) => {
+        const offset = turn.text.toLocaleLowerCase().indexOf(query);
+        if (offset >= 0) hits.push({ turn, index, offset });
+      });
+      if (!hits.length && !`${sessionTitle(entry)} ${entry.folder}`.toLocaleLowerCase().includes(query)) continue;
+    }
     const group = entry.updatedAt >= today ? '今天' : entry.updatedAt >= yesterday ? '昨天' : '更早';
     if (group !== previousGroup) {
       const heading = document.createElement('h3');
@@ -157,8 +165,31 @@ function renderNavigation() {
       if (focused.closeId === entry.id) replacement = close;
     }
     list.append(row);
+    for (const { turn, index, offset } of hits) {
+      const start = Math.max(0, offset - 24);
+      const end = Math.min(turn.text.length, offset + query.length + 42);
+      const snippet = (start ? '…' : '') + turn.text.slice(start, end).replace(/\s+/g, ' ') + (end < turn.text.length ? '…' : '');
+      const hit = button(`${turn.role === 'user' ? '你' : 'AI'} · ${snippet}`, async () => {
+        if (!await changeWorkspace(() => api.openSession(entry.id), '无法打开会话。')) return;
+        showHistory(false);
+        const turns = run?.id === entry.id && run.baseTurns ? [...run.baseTurns, { role: 'user', text: run.prompt }] : activeSession()?.turns ?? [];
+        const matches = candidate => candidate?.role === turn.role && candidate.text === turn.text;
+        const position = matches(turns[index]) ? index : turns.findIndex(matches);
+        const article = $('turns').children[position];
+        if (article && activeId() === entry.id) {
+          article.tabIndex = -1;
+          article.focus({ preventScroll: true });
+          article.scrollIntoView({ block: 'center' });
+        }
+      });
+      hit.className = 'history_hit';
+      hit.dataset.hit = `${entry.id}/${index}`;
+      if (focused.hit === hit.dataset.hit) replacement = hit;
+      list.append(hit);
+    }
   }
-  if (focused.sessionId || focused.closeId) (replacement || list.querySelector('[aria-current="true"]') || $('history_search')).focus({ preventScroll: true });
+  if (!previousGroup) list.textContent = query ? '没有匹配的会话或消息' : '暂无会话';
+  if (focused.hit || focused.sessionId || focused.closeId) (replacement || list.querySelector('[aria-current="true"]') || $('history_search')).focus({ preventScroll: true });
 }
 
 function addTurn(role, text) {
@@ -207,6 +238,15 @@ function renderConversation(follow = false) {
   $('welcome').hidden = !!(turns.length || current);
   $('welcome_hint').textContent = session ? '问一个关于当前项目的问题，或试试下面的提问。' : '选择本地项目，让 AI 帮你读懂代码。';
   for (const turn of turns) addTurn(turn.role, turn.text);
+  if (!current && session?.retryRequestId !== undefined && !pending(session.id)) {
+    const questions = $('turns').querySelectorAll('article[data-role="user"]');
+    const retry = button('重新发送', () => {
+      if (run || $('send').disabled || activeId() !== session.id || activeSession()?.retryRequestId !== session.retryRequestId) return;
+      return sendQuestion(session.id, undefined, session.retryRequestId);
+    });
+    retry.dataset.retryRequest = String(session.retryRequestId);
+    questions[questions.length - 1]?.append(retry);
+  }
   if (current?.prompt) addTurn('user', current.prompt);
   streamContent = current ? addTurn('assistant', current.text) : undefined;
   drawTools();
@@ -218,7 +258,7 @@ function applyWorkspace(next) {
   const follow = next.activeId !== previousId || atBottom();
   if (!previousId && next.activeId && drafts.has(undefined) && !workspace.history.some(entry => entry.id === next.activeId)) {
     updateDraft(next.activeId, drafts.get(undefined));
-    drafts.delete(undefined);
+    updateDraft(undefined, '');
   }
   workspace = next;
   if (previousId !== activeId()) $('prompt').value = drafts.get(activeId()) ?? '';
@@ -320,6 +360,21 @@ $('routine_hints').onchange = () => {
   try { localStorage.setItem('routineHints', showRoutine ? 'on' : 'off'); } catch { /* Available for this window. */ }
   syncControls();
 };
+$('minimize_to_tray').onchange = async event => {
+  const box = event.currentTarget;
+  const value = box.checked;
+  box.disabled = true;
+  let error;
+  try { error = await api.setMinimizeToTray(value); }
+  catch { error = '无法保存托盘偏好。'; }
+  if (error) box.checked = !value;
+  $('desktop_status').textContent = error || '';
+  box.disabled = false;
+};
+$('safe_restart').onclick = async () => {
+  try { await api.restart(); }
+  catch { $('desktop_status').textContent = '无法重启工作台。'; }
+};
 $('preferences_nav').onclick = () => selectSettings('preferences');
 $('history_toggle').onclick = () => showHistory($('history').hidden);
 $('settings_toggle').onclick = () => showSettings($('settings_toggle'));
@@ -368,6 +423,15 @@ $('save_key').onclick = async () => {
 };
 $('choose').onclick = () => changeWorkspace(() => api.chooseFolder(), '无法选择项目。');
 $('reset').onclick = () => changeWorkspace(() => api.newSession(), '无法开始新对话。');
+$('export_session').onclick = async () => {
+  const id = activeId();
+  if (!id || $('export_session').disabled) return;
+  try {
+    const result = await api.exportSession(id);
+    if (result.saved || result.error) messages.set(id, result.error || '会话已导出。');
+  } catch { messages.set(id, '导出失败，请重试。'); }
+  syncControls();
+};
 $('retry_save').onclick = () => {
   const id = activeId();
   if (pending(id) && run?.id !== id) return changeWorkspace(() => api.retrySave(id), '无法保存本地对话历史。', id);
@@ -401,15 +465,26 @@ $('composer').onsubmit = async event => {
   const draft = $('prompt').value;
   const text = draft.trim();
   if (!text || $('send').disabled) return;
-  drafts.delete(id);
-  $('prompt').value = '';
-  run = { id, prompt: text, baseTurns: activeSession().turns, text: '', tools: new Map(), status: '正在连接…' };
+  return sendQuestion(id, draft);
+};
+
+async function sendQuestion(id, draft, retryRequestId) {
+  const retry = retryRequestId !== undefined;
+  let baseTurns = activeSession().turns;
+  if (retry) {
+    if (baseTurns.at(-1)?.role === 'assistant') baseTurns = baseTurns.slice(0, -1);
+  } else {
+    drafts.delete(id);
+    $('prompt').value = '';
+  }
+  run = { id, prompt: draft?.trim(), baseTurns, text: '', tools: new Map(), status: '正在连接…' };
   renderNavigation();
   renderConversation(true);
   syncControls();
   try {
-    const result = await api.send({ id, text, model: $('model').value, mode: $('mode').value });
-    if (!result.committed) restoreDraft(id, draft);
+    const result = retry ? await api.retryChat(id, retryRequestId)
+      : await api.send({ id, text: draft.trim(), model: $('model').value, mode: $('mode').value });
+    if (!retry && !result.committed) restoreDraft(id, draft);
     // Selection belongs to the workspace controls. Only merge the sending session here.
     const origin = result.workspace.history.find(entry => entry.id === id);
     if (origin) workspace.history = workspace.history.map(entry => entry.id === id ? origin : entry);
@@ -417,7 +492,7 @@ $('composer').onsubmit = async event => {
     if (result.workspace.pendingIds.includes(id)) workspace.pendingIds.push(id);
     messages.set(id, result.error || '回复完成。');
   } catch {
-    restoreDraft(id, draft);
+    if (!retry) restoreDraft(id, draft);
     messages.set(id, '对话请求失败。');
   } finally {
     settled++;
@@ -426,7 +501,7 @@ $('composer').onsubmit = async event => {
     renderConversation(atBottom());
     syncControls();
   }
-};
+}
 
 api.onEvent(({ id, kind, text, tool, index, status }) => {
   if (!run || id !== run.id) return;
@@ -447,6 +522,29 @@ api.onEvent(({ id, kind, text, tool, index, status }) => {
   if (follow) scrollToBottom();
 });
 
+$('check_update').onclick = async () => {
+  const check = $('check_update'), open = $('open_update'), notes = $('update_notes'), status = $('update_status');
+  check.disabled = true;
+  open.hidden = notes.hidden = true;
+  notes.textContent = '';
+  status.textContent = '正在检查 GitHub Releases…';
+  try {
+    const update = await api.checkUpdate();
+    if (update.status === 'current') status.textContent = '没有可用更新。';
+    else if (update.status === 'available' || update.status === 'release-page') {
+      status.textContent = `发现新版本 ${update.version}`;
+      notes.textContent = update.notes || '此版本未提供更新说明。';
+      open.textContent = update.status === 'available' ? '下载 MSI' : '查看发布页';
+      open.hidden = notes.hidden = false;
+    } else throw new Error();
+  } catch { status.textContent = '检查更新失败，请检查网络或稍后重试。'; }
+  finally { check.disabled = false; }
+};
+$('open_update').onclick = async () => {
+  try { if (await api.openUpdate()) return; } catch { /* Show a local, actionable error. */ }
+  $('update_status').textContent = '无法打开浏览器，请重新检查更新后再试。';
+};
+
 function watchRestoredRun() {
   const timer = setInterval(async () => {
     if (changing) return;
@@ -466,9 +564,12 @@ function watchRestoredRun() {
 
 syncControls();
 api.onDraftStatus(message => { draftError = message; drawWorkspaceStatus(); });
-void api.state().then(({ drafts: savedDrafts = {}, draftError: savedDraftError, version, hasKey: saved, workspace: next, storageError: error, busyId, busyRequestId, outcomes = [] }) => {
+void api.state().then(({ minimizeToTray = false, drafts: savedDrafts = {}, draftError: savedDraftError, version, hasKey: saved, workspace: next, storageError: error, busyId, busyRequestId, outcomes = [] }) => {
+  $('minimize_to_tray').checked = minimizeToTray;
+  $('minimize_to_tray').disabled = false;
   $('version').textContent = version;
-  for (const [id, text] of Object.entries(savedDrafts)) drafts.set(id, text);
+  for (const [id, text] of Object.entries(savedDrafts)) drafts.set(id || undefined, text);
+  if (!next.activeId && drafts.has(undefined)) $('prompt').value = drafts.get(undefined);
   draftError = savedDraftError || '';
   initialized = true;
   storageError = error;

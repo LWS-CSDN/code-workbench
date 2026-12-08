@@ -1,3 +1,4 @@
+#update_notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
 :root {
   color-scheme: dark;
   font: 15px/1.55 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
@@ -33,6 +34,8 @@ input { border: 1px solid var(--line); border-radius: 5px; background: var(--bg)
 #history_search { width: 100%; background: #28282a; border-color: transparent; }
 #history_list { max-height: min(50vh, 420px); overflow-y: auto; font-size: 14px; color: var(--muted); }
 #history_list h3 { font-size: 13px; font-weight: 400; padding: 9px 10px 4px; }
+.history_hit { display: block; width: 100%; padding-left: 22px; text-align: left; overflow-wrap: anywhere; color: var(--muted); }
+#turns article:focus { outline: 2px solid var(--muted); outline-offset: 3px; }
 .history_row { display: flex; align-items: center; border-radius: 5px; }
 .history_row:has([aria-current=true]) { background: var(--selected); }
 .history_row [data-session-id] { min-width: 0; flex: 1; display: flex; align-items: center; gap: 8px; text-align: left; color: var(--text); }

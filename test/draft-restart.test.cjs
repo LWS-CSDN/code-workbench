@@ -26,6 +26,13 @@ if (process.versions.electron) {
           const status = await evaluate(`document.getElementById('workspace_status').innerText`);
           assert.match(status, /已备份/);
           await input(original);
+          assert.equal(await evaluate('window.workbench.setMinimizeToTray(true)'), '');
+          window.minimize();
+          for (let i = 0; i < 100 && window.isVisible(); i++) await delay(10);
+          assert.equal(window.isVisible(), false, 'native minimize must hide the window in the tray');
+          app.emit('second-instance');
+          assert.equal(window.isVisible(), true);
+          assert.equal(await value(), original);
           await open('beta');
           await input('   ');
         } else {
@@ -56,7 +63,7 @@ if (process.versions.electron) {
       const env = { ...process.env };
       delete env.ELECTRON_RUN_AS_NODE;
       for (const phase of ['write', 'clear', 'verify']) {
-        await promisify(execFile)(require('electron'), [__filename, phase, profile, `--user-data-dir=${profile}`], { env, timeout: 15000 });
+        await promisify(execFile)(require('electron'), [__filename, phase, profile, `--user-data-dir=${profile}`], { env, timeout: 45000 });
       }
     } finally { await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
   });

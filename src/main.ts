@@ -1,18 +1,23 @@
+import * as electron from 'electron';
+import { attachDesktop } from './desktop-lifecycle.js';
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage } from 'electron';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
+import { net, shell } from 'electron';
+import { checkRelease } from './updates.js';
 import { chatOptions, models, type Controls, relayChat, type ToolEvent } from './chat.js';
 import { DraftBackupError, DraftStore } from './draft-store.js';
 import { SessionStore, type Session, type Turn, type Workspace } from './session-store.js';
 
 export type RendererWorkspace = Omit<Workspace, 'history'> & {
-  history: Omit<Session, 'sdkSessionId'>[];
+  history: (Omit<Session, 'sdkSessionId'> & { retryRequestId?: number })[];
   pendingIds: string[];
 };
 export type WorkspaceResult = { workspace: RendererWorkspace; error?: string };
 type TerminalOutcome = { id: string; requestId: number; message: string };
-export type WorkbenchState = { drafts: Record<string, string>; draftError: string; version: string; hasKey: boolean; workspace: RendererWorkspace; storageError?: string; busyId?: string; busyRequestId?: number; outcomes: TerminalOutcome[] };
+export type WorkbenchState = { minimizeToTray: boolean; drafts: Record<string, string>; draftError: string; version: string; hasKey: boolean; workspace: RendererWorkspace; storageError?: string; busyId?: string; busyRequestId?: number; outcomes: TerminalOutcome[] };
 export type SendRequest = Controls & { id: string; text: string };
 export type SendResult = WorkspaceResult & { id?: string; committed: boolean };
 export type WorkbenchEvent = { id: string } & ({ kind: 'text'; text: string } | ToolEvent);
@@ -62,9 +67,11 @@ async function start() {
   }
 
   const pending = new Map<string, { turns: Turn[]; sdkSessionId: string | undefined }>();
+  type FailedRequest = { requestId: number; request: SendRequest; resume?: string; turns: Turn[] };
+  const failedRequests = new Map<string, FailedRequest>();
   const outcomes = new Map<string, TerminalOutcome>();
   let nextRequestId = 0;
-  let active: { id: string; requestId: number; abort: AbortController } | undefined;
+  let active: { id: string; requestId: number; abort: AbortController; finished: Promise<void> } | undefined;
   const window = new BrowserWindow({
     width: 1050, height: 760, minWidth: 560, minHeight: 480, show: false,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: join(__dirname, 'preload.js') },
@@ -85,12 +92,15 @@ async function start() {
   } catch (error) {
     draftError = error instanceof DraftBackupError ? error.message : '无法读取本地草稿，本次编辑仅保留在窗口中。';
   }
+  const volatileDrafts = new Set<string>();
   ipcMain.on('workbench:draft', (event, id: unknown, text: unknown) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame ||
-        !localId(id) || typeof text !== 'string' || !sessionStore?.has(id)) {
+        (id !== '' && (!localId(id) || !sessionStore?.has(id))) || typeof text !== 'string') {
       event.returnValue = invalidRequest;
       return;
     }
+    if (!drafts && text) volatileDrafts.add(id);
+    else volatileDrafts.delete(id);
     drafts?.set(id, text);
     event.returnValue = draftError;
   });
@@ -116,6 +126,7 @@ async function start() {
       pendingIds: [...pending.keys()],
       history: current.history.map(({ id, folder, title, turns, updatedAt }) => ({
         id, folder, title, updatedAt,
+        ...(failedRequests.has(id) && !pending.has(id) ? { retryRequestId: failedRequests.get(id)!.requestId } : {}),
         turns: (pending.get(id)?.turns ?? turns).map(({ role, text }) => ({ role, text })),
       })),
     };
@@ -135,13 +146,53 @@ async function start() {
     });
   }
 
+  const desktop = attachDesktop(electron, window, data, () => active, () => {
+    if (volatileDrafts.size) throw new Error(draftError);
+    try { drafts?.flush(); } catch { throw new Error(writeDraftError); }
+    try { for (const id of pending.keys()) savePending(id); } catch { throw new Error(saveError); }
+  });
+  function savePending(id: string) {
+    const completion = pending.get(id);
+    if (!completion || !sessionStore) return;
+    sessionStore.update(id, completion);
+    pending.delete(id);
+    const outcome = outcomes.get(id);
+    if (outcome) outcomes.set(id, { ...outcome, message: '回复已保存。' });
+  }
+  handle('tray-preference', args => {
+    if (args.length !== 1 || typeof args[0] !== 'boolean') throw new Error(invalidRequest);
+    return desktop.setEnabled(args[0]);
+  });
+  handle('restart', args => {
+    if (args.length) throw new Error(invalidRequest);
+    return desktop.restart();
+  });
   handle('state', (args): WorkbenchState => {
     if (args.length) throw new Error(invalidRequest);
     return {
-      drafts: drafts?.snapshot() ?? {}, draftError,
+      minimizeToTray: desktop.enabled, drafts: drafts?.snapshot() ?? {}, draftError,
       version: app.getVersion(), hasKey: existsSync(keyFile), workspace: workspace(), storageError,
       busyId: active?.id, busyRequestId: active?.requestId, outcomes: [...outcomes.values()],
     };
+  });
+  // Only the main process selects the destination; renderer-supplied URLs are never opened.
+  let updateUrl: string | undefined;
+  let updateSequence = 0;
+  handle('update-check', async args => {
+    if (args.length) throw new Error(invalidRequest);
+    updateUrl = undefined;
+    const sequence = ++updateSequence;
+    try {
+      const release = await checkRelease(app.getVersion(), (url, options) => net.fetch(url, options));
+      if (sequence !== updateSequence) return { status: 'error' };
+      if (release.status === 'current') return release;
+      updateUrl = release.url;
+      return { status: release.status, version: release.version, notes: release.notes };
+    } catch { return { status: 'error' }; }
+  });
+  handle('update-open', async args => {
+    if (args.length || !updateUrl) return false;
+    try { await shell.openExternal(updateUrl); return true; } catch { return false; }
   });
   let runtimeVersion: Promise<string | null> | undefined;
   handle('runtime-version', args => {
@@ -193,6 +244,21 @@ async function start() {
     if (args.length !== 1 || !localId(id)) return invalidRequest;
     if (!store.open(id)) return invalidSession;
   }));
+  handle('export', async args => {
+    const [id] = args;
+    if (args.length !== 1 || !localId(id)) return { saved: false, error: invalidRequest };
+    const session = sessionStore?.get(id);
+    if (!session || sessionStore?.snapshot().activeId !== id) return { saved: false, error: storageError || invalidSession };
+    const title = session.title?.trim().replace(/\s+/g, ' ') || '新对话';
+    const sections = session.turns.map(turn => `## ${turn.role === 'user' ? '你' : 'AI'}\n\n${turn.text}`);
+    try {
+      const choice = await dialog.showSaveDialog(window, { title: '导出当前会话', defaultPath: '会话记录.md',
+        filters: [{ name: 'Markdown', extensions: ['md'] }] });
+      if (choice.canceled || !choice.filePath) return { saved: false };
+      await writeFile(choice.filePath, [`# ${title}`, ...sections].join('\n\n') + '\n', 'utf8');
+      return { saved: true };
+    } catch { return { saved: false, error: '导出失败，请检查保存位置。' }; }
+  });
   handle('close', (args) => change(store => {
     const [id] = args;
     if (args.length !== 1 || !localId(id)) return invalidRequest;
@@ -203,13 +269,7 @@ async function start() {
     const [id] = args;
     if (args.length !== 1 || !localId(id)) return invalidRequest;
     if (!store.get(id)) return invalidSession;
-    const completion = pending.get(id);
-    if (completion) {
-      store.update(id, completion);
-      pending.delete(id);
-      const outcome = outcomes.get(id);
-      if (outcome) outcomes.set(id, { ...outcome, message: '回复已保存。' });
-    }
+    savePending(id);
   }));
   handle('stop', (args) => {
     const [id] = args;
@@ -220,9 +280,19 @@ async function start() {
   handle('chat', async (args): Promise<SendResult> => {
     const [value] = args;
     if (args.length !== 1 || !sendRequest(value)) return { ...result(storageError || invalidRequest), committed: false };
+    return send(value);
+  });
+  handle('retry-chat', args => {
+    const [id, token] = args;
+    const failed = localId(id) ? failedRequests.get(id) : undefined;
+    if (args.length !== 2 || !failed || token !== failed.requestId) return { ...result('这条请求已无法重发。'), committed: false };
+    return send(failed.request, failed);
+  });
+  async function send(value: SendRequest, retry?: FailedRequest): Promise<SendResult> {
     const { id, text } = value;
     let committed = false;
     const reply = (error?: string): SendResult => ({ id, committed, ...result(error) });
+    if (desktop.stopping) return reply('工作台正在关闭。');
     if (!sessionStore) return reply(storageError);
     const current = sessionStore.get(id);
     if (!current || !sessionStore.snapshot().openIds.includes(id)) return reply(invalidSession);
@@ -239,27 +309,36 @@ async function start() {
     let key: string;
     try { key = safeStorage.decryptString(readFileSync(keyFile)); }
     catch { return reply('请在设置中保存 Anthropic API Key。'); }
-    const turns: Turn[] = [...current.turns, { role: 'user', text: prompt }];
+    const questionTurns: Turn[] = retry?.turns ?? [...current.turns, { role: 'user', text: prompt }];
+    const turns = [...questionTurns];
     try { sessionStore.update(id, { turns }); }
     catch { return reply(saveError); }
     committed = true;
-    drafts?.set(id, '');
+    if (!retry) {
+      drafts?.set(id, '');
+      volatileDrafts.delete(id);
+    }
+    failedRequests.delete(id);
 
     const abort = new AbortController();
     const requestId = ++nextRequestId;
     outcomes.delete(id);
-    active = { id, requestId, abort };
+    let finishRequest!: () => void;
+    const finished = new Promise<void>(resolve => { finishRequest = resolve; });
+    active = { id, requestId, abort, finished };
     const publish = (event: WorkbenchEvent) => {
       if (!window.isDestroyed()) window.webContents.send('workbench:event', event);
     };
     let answer = '';
-    let sdkSessionId = current.sdkSessionId;
+    const resume = retry ? retry.resume : current.sdkSessionId;
+    let sdkSessionId = resume;
     let error: string | undefined;
     try {
       mkdirSync(configDir, { recursive: true });
       const { query } = await import('@anthropic-ai/claude-agent-sdk');
       if (!abort.signal.aborted) {
-        const stream = query({ prompt, options: chatOptions({ cwd, key, abort, resume: sdkSessionId, configDir, binary, model: value.model, mode: value.mode ?? 'qa' }) });
+        const options = chatOptions({ cwd, key, abort, resume, configDir, binary, model: value.model, mode: value.mode ?? 'qa' });
+        const stream = query({ prompt, options: { ...options, forkSession: !!resume } });
         try {
           const ok = await relayChat(stream, (event) => {
             if (abort.signal.aborted) return;
@@ -279,6 +358,7 @@ async function start() {
       error = '对话失败。请检查 API Key、账号额度和网络。';
     } finally {
       if (abort.signal.aborted) error = stopped;
+      else if (error) failedRequests.set(id, { requestId, request: value, resume, turns: questionTurns });
       if (answer) turns.push({ role: 'assistant', text: answer });
       if (answer || sdkSessionId !== current.sdkSessionId) {
         const completion = { turns: turns.slice(-100), sdkSessionId };
@@ -290,9 +370,10 @@ async function start() {
       }
       outcomes.set(id, { id, requestId, message: error || '回复完成。' });
       active = undefined;
+      finishRequest();
     }
     return reply(error);
-  });
+  }
 
   await window.loadFile(join(__dirname, '../src/index.html'));
   window.show();

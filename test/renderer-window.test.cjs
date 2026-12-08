@@ -19,8 +19,10 @@ if (process.versions.electron) {
     combined: 'project scope changes visible sessions and composer selections reach IPC',
     layout: 'workspace layout, history and settings work at normal and minimum width',
     history: 'title dropdown groups sessions by local date and filters by title',
+    bodySearch: 'history finds body matches, opens the selected message and exports that session',
     modal: 'settings opens above the conversation and Escape restores toolbar focus',
     markdown: 'persisted and streamed Markdown produce safe semantic DOM',
+    resend: 'failed question offers an inline retry and preserves the composer draft',
     stream: 'switching, stopping and retrying preserve session drafts and current workspace state',
   })) {
     test(name, { timeout: 45000 }, async () => {
@@ -89,7 +91,10 @@ async function runWindow(scenario) {
     else delete drafts[id];
     event.returnValue = '';
   });
-  handle('state', () => ({ version: '0.3.0', hasKey, drafts, busyId: running?.id, ...snapshot() }));
+  let trayEnabled = true, restartCount = 0;
+  handle('tray-preference', value => { trayEnabled = value; return ''; });
+  handle('restart', () => { restartCount++; });
+  handle('state', () => ({ minimizeToTray: trayEnabled, version: '0.3.0', hasKey, drafts, busyId: running?.id, ...snapshot() }));
   handle('key', key => {
     assert.equal(key, 'fixture-key');
     hasKey = true;
@@ -107,6 +112,12 @@ async function runWindow(scenario) {
     workspace.history.push({ ...session('beta', [], 2000), folder: workspace.history[0].folder });
     return open('beta');
   });
+  let exported;
+  handle('export', id => { exported = id; return { saved: true }; });
+  if (scenario === 'bodySearch') {
+    workspace.openIds = ['alpha'];
+    workspace.history[1].turns.push(user('第一个 Needle'), assistant('第二个 NEEDLE'), user('填充\n'.repeat(100)));
+  }
   handle('open', open);
   handle('close', id => {
     workspace.openIds = workspace.openIds.filter(openId => openId !== id);
@@ -122,11 +133,23 @@ async function runWindow(scenario) {
     entry.turns.push(user(text));
     running = { id, resolve };
   }));
+  if (scenario === 'resend') {
+    handle('retry-chat', (id, token) => {
+      assert.equal(id, 'alpha');
+      assert.equal(token, 7);
+      assert.equal(running, undefined);
+      delete workspace.history[0].retryRequestId;
+      return new Promise(resolve => { running = { id, resolve }; });
+    });
+  }
   handle('stop', id => { stoppedId = id; return running?.id === id; });
   handle('retry-save', id => {
     workspace.pendingIds = workspace.pendingIds.filter(pendingId => pendingId !== id);
     return snapshot();
   });
+  let checks = 0, openedUpdate = false;
+  handle('update-check', () => [ {status:'available', version:'0.4.10', notes:'<b>更新</b>'}, {status:'error'}, {status:'current'} ][checks++]);
+  handle('update-open', () => { openedUpdate = true; return true; });
   const event = payload => window.webContents.send('workbench:event', payload);
   function finish(text, error, deferReply = false) {
     const { id, resolve } = running;
@@ -162,6 +185,28 @@ async function runWindow(scenario) {
   const pick = (container, id) => read(`document.querySelector('#${container} [data-session-id="${id}"]')?.click()`);
   await window.loadFile(join(root, 'src', 'index.html'));
 
+  if (scenario === 'resend') {
+    const selector = '#turns article[data-role="user"] button';
+    await until(`!document.getElementById('send').disabled`, 'composer did not initialize');
+    await set('prompt', 'original question');
+    await click('send');
+    await wait(() => !!running, 'initial request missing');
+    workspace.history[0].retryRequestId = 7;
+    running.resolve({ ...snapshot(), id: running.id, committed: true, error: '网络中断。' });
+    running = undefined;
+    await until(`!!document.querySelector('${selector}')`, 'inline retry missing');
+    assert.match(await read(`document.querySelector('${selector}').parentElement.textContent`), /original question/);
+    assert.equal(await read(`document.getElementById('retry_save').hidden`), true);
+    await set('prompt', 'follow up');
+    await read(`(() => { const b = document.querySelector('${selector}'); b.click(); b.click(); })()`);
+    await wait(() => !!running, 'retry did not reach IPC');
+    assert.equal(await read(`document.querySelectorAll('#turns article[data-role="user"]').length`), 2);
+    finish('recovered');
+    await until(`document.getElementById('turns').textContent.includes('recovered')`, 'retry answer missing');
+    assert.equal(await read(`!!document.querySelector('${selector}')`), false);
+    assert.equal(await read(`document.getElementById('prompt').value`), 'follow up');
+    return;
+  }
   if (scenario === 'combined') {
     await until(`document.getElementById('active_title').textContent.includes('alpha')`, 'initial session missing');
     await click('sidebar_toggle');
@@ -181,6 +226,13 @@ async function runWindow(scenario) {
     assert.deepEqual(controls, { model: 'claude-sonnet-5-5', mode: 'plan' });
     await click('settings_toggle');
     await click('preferences_nav');
+    assert.equal(await read(`document.getElementById('minimize_to_tray').checked`), true);
+    await click('minimize_to_tray');
+    await until(`!document.getElementById('minimize_to_tray').disabled`, 'tray preference was not saved');
+    assert.equal(trayEnabled, false);
+    await click('safe_restart');
+    await read(`window.workbench.state()`);
+    assert.equal(restartCount, 1);
     await click('routine_hints');
     await click('about_nav');
     await until(`document.getElementById('runtime_version').textContent === '2.1.337'`, 'runtime version missing');
@@ -198,11 +250,33 @@ async function runWindow(scenario) {
     await pick('history_list', 'beta');
     await until(`document.getElementById('history').hidden && document.activeElement.id === 'history_toggle'`, 'selection did not dismiss history and return focus');
   }
+  if (scenario === 'bodySearch') {
+    await click('history_toggle');
+    await set('history_search', 'needle');
+    const hits = `[...document.querySelectorAll('#history_list button')].filter(b => /needle/i.test(b.textContent))`;
+    assert.equal(await read(`${hits}.length`), 2);
+    await read(`${hits}[1].click()`);
+    await until(`document.activeElement.matches('#turns article') && document.activeElement.textContent.includes('第二个 NEEDLE')`, 'selected message did not receive focus');
+    assert.equal(await read(`document.getElementById('history').hidden`), true);
+    assert.equal(await read(`document.activeElement.getBoundingClientRect().bottom <= document.getElementById('conversation').getBoundingClientRect().bottom`), true);
+    await click('export_session');
+    await wait(() => exported === 'beta', 'wrong session exported');
+  }
   if (scenario === 'modal') {
     await click('settings_toggle');
     assert.equal(await read(`!!document.querySelector('dialog#settings:modal') && !document.getElementById('workbench').hidden`), true, 'conversation must remain visible behind modal');
     await click('about_nav');
     assert.equal(await read(`document.getElementById('version').checkVisibility()`), true);
+    await click('check_update');
+    await until(`!document.getElementById('open_update').hidden`, 'MSI download missing');
+    assert.equal(await read(`document.getElementById('update_notes').textContent`), '<b>更新</b>');
+    assert.equal(await read(`document.querySelector('#update_notes b') === null`), true);
+    await click('open_update');
+    await wait(() => openedUpdate, 'download button not wired');
+    await click('check_update');
+    await until(`document.getElementById('update_status').textContent.includes('失败') && document.getElementById('open_update').hidden`, 'stale MSI offered on failed check');
+    await click('check_update');
+    await until(`document.getElementById('update_status').textContent.includes('没有可用更新')`, 'current release not indicated');
     await read(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
     assert.equal(await read(`!document.querySelector(':modal') && document.activeElement.id === 'settings_toggle'`), true);
   }

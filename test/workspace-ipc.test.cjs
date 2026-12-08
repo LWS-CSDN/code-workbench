@@ -55,7 +55,7 @@ function fixture(t, { lock = true } = {}) {
     rmSync(data, { recursive: true, force: true });
   });
   return {
-    data, events, startup,
+    data, events, startup, dialog: electron.dialog, electron, window: () => desktopWindow,
     closeWindow() { desktopWindow.emit('close', { preventDefault() { throw new Error('close prevented'); } }); },
     async start() {
       Module._load = (name, ...args) => name === 'electron' ? electron : load(name, ...args);
@@ -72,6 +72,46 @@ function fixture(t, { lock = true } = {}) {
     },
   };
 }
+
+test('manual update checks only contact the official repository and cannot open a supplied URL', async t => {
+  const app = fixture(t);
+  let opened, fail = false, calls = 0;
+  app.electron.app.getVersion = () => '0.4.4';
+  app.electron.net = { fetch: async (url, options) => {
+    calls++;
+    assert.equal(url, 'https://api.github.com/repos/LWS-CSDN/code-workbench/releases/latest');
+    assert.equal(options.credentials, 'omit');
+    if (fail) throw new Error('offline');
+    return Response.json({ tag_name: 'v0.4.5', assets: [{ name:'Code-Workbench-0.4.5-x64.msi', state:'uploaded', size:500, browser_download_url:'https://example.invalid/' }] });
+  } };
+  app.electron.shell = { openExternal: async url => { opened = url; } };
+  await app.start();
+  assert.equal(calls, 0);
+  assert.equal(await app.invoke('update-open'), false);
+  assert.equal((await app.invoke('update-check')).status, 'available');
+  assert.equal(await app.invoke('update-open', 'https://example.invalid/'), false);
+  assert.equal(await app.invoke('update-open'), true);
+  assert.equal(opened, 'https://github.com/LWS-CSDN/code-workbench/releases/download/v0.4.5/Code-Workbench-0.4.5-x64.msi');
+  fail = true;
+  assert.equal((await app.invoke('update-check')).status, 'error');
+  assert.equal(await app.invoke('update-open'), false);
+});
+
+test('an older check cannot replace a newer page download', async t => {
+  const app = fixture(t), responses = [];
+  let opened;
+  app.electron.app.getVersion = () => '0.4.4';
+  app.electron.net = { fetch: () => new Promise(resolve => responses.push(resolve)) };
+  app.electron.shell = { openExternal: async url => { opened = url; } };
+  await app.start();
+  const old = app.invoke('update-check'), latest = app.invoke('update-check');
+  responses[1](Response.json({tag_name:'v0.4.6', assets:[]}));
+  assert.equal((await latest).version, '0.4.6');
+  responses[0](Response.json({tag_name:'v0.4.5', assets:[]}));
+  await old;
+  await app.invoke('update-open');
+  assert.equal(opened, 'https://github.com/LWS-CSDN/code-workbench/releases/tag/v0.4.6');
+});
 
 test('official request controls reach the readonly SDK and reject unknown selections before saving', async t => {
   const app = fixture(t);
@@ -96,6 +136,168 @@ test('official request controls reach the readonly SDK and reject unknown select
     assert.deepEqual(options.allowedTools, options.tools);
     if (mode === 'plan') assert.match(options.systemPrompt.append, /计划|规划/);
   }
+});
+
+test('最小化偏好跨启动恢复，托盘可恢复窗口并安全退出', async t => {
+  const first = fixture(t);
+  await first.start();
+  assert.equal((await first.invoke('state')).minimizeToTray, false);
+  await assert.rejects(first.invoke('tray-preference', 'yes'), /无效/);
+  assert.equal(await first.invoke('tray-preference', true), '');
+  delete require.cache[require.resolve('../dist/main.js')];
+  const app = fixture(t);
+  writeFileSync(join(app.data, 'tray.json'), readFileSync(join(first.data, 'tray.json')));
+  let menu, hidden = false, focused = false;
+  app.electron.Menu.buildFromTemplate = items => items;
+  app.electron.Tray = class extends EventEmitter {
+    setContextMenu(value) { menu = value; } setToolTip() {} destroy() {}
+  };
+  await app.start();
+  assert.equal((await app.invoke('state')).minimizeToTray, true);
+  Object.assign(app.window(), { hide() { hidden = true; }, show() { hidden = false; }, focus() { focused = true; }, isMinimized: () => false });
+  app.window().emit('minimize');
+  assert.equal(hidden, true);
+  menu.find(item => /打开|恢复/.test(item.label)).click();
+  assert.equal(hidden, false);
+  assert.equal(focused, true);
+  assert.ok(menu.some(item => /重启/.test(item.label)));
+  await menu.find(item => /退出/.test(item.label)).click();
+  assert.equal(app.startup.at(-1), 'quit');
+});
+
+test('安全重启在草稿落盘失败时保留进程，重试成功后才重启', async t => {
+  const app = fixture(t);
+  app.electron.app.relaunch = () => app.startup.push('relaunch');
+  await app.start();
+  Object.assign(app.window(), { focus() {}, isMinimized: () => false });
+  app.electron.dialog.showMessageBoxSync = () => 0;
+  const id = (await app.invoke('folder')).workspace.activeId;
+  await app.invoke('draft', id, '保留输入');
+  const path = join(app.data, 'drafts.json');
+  mkdirSync(path);
+  await app.invoke('restart');
+  assert.ok(!app.startup.includes('quit') && !app.startup.includes('relaunch'));
+  rmSync(path, { recursive: true });
+  await app.invoke('restart');
+  assert.deepEqual(app.startup.slice(-2), ['relaunch', 'quit']);
+  assert.equal(JSON.parse(readFileSync(path))[id], '保留输入');
+});
+
+test('export writes only the selected saved transcript and handles cancellation and errors', async t => {
+  const app = fixture(t);
+  const file = join(app.data, 'output.md');
+  const turns = [{ role: 'user', text: '问题' }, { role: 'assistant', text: '```js\n  x\n```' }];
+  writeFileSync(join(app.data, 'sessions.json'), JSON.stringify({ version: 1, activeId: 'a', openIds: ['a'], history: [
+    { id: 'a', title: '会话 A', folder: app.data, updatedAt: 1, turns, sdkSessionId: 'private-id' },
+  ] }));
+  await app.start();
+  await app.invoke('draft', 'a', 'secret draft');
+  let selection = { canceled: true };
+  app.dialog.showSaveDialog = async () => selection;
+  assert.ok((await app.invoke('export', 'missing')).error);
+  assert.deepEqual(await app.invoke('export', 'a'), { saved: false });
+  assert.equal(existsSync(file), false);
+  selection = { canceled: false, filePath: file };
+  assert.deepEqual(await app.invoke('export', 'a'), { saved: true });
+  assert.equal(readFileSync(file, 'utf8'), '# 会话 A\n\n## 你\n\n问题\n\n## AI\n\n```js\n  x\n```\n');
+  selection.filePath = app.data;
+  assert.ok((await app.invoke('export', 'a')).error);
+  app.closeWindow();
+});
+
+test('retry sends the original question with its controls and context exactly once', async t => {
+  const app = fixture(t);
+  const requests = [];
+  let release;
+  globalThis.__workbenchFakeQuery = params => {
+    requests.push(params);
+    const attempt = requests.length;
+    return Object.assign((async function* () {
+      yield { type: 'system', subtype: 'init', session_id: `sdk-${attempt}` };
+      if (attempt === 3) await new Promise(resolve => { release = resolve; });
+      yield { type: 'result', subtype: attempt === 2 ? 'error_during_execution' : 'success', result: 'ok' };
+    })(), { close() {} });
+  };
+  await app.start();
+  const id = (await app.invoke('folder')).workspace.activeId;
+  await app.invoke('chat', { id, text: 'earlier' });
+  const failed = await app.invoke('chat', { id, text: 'question', mode: 'plan', model: 'claude-sonnet-5-5' });
+  const token = failed.workspace.history[0].retryRequestId;
+  assert.ok(Number.isInteger(token), 'failed question must offer a retry');
+  await app.invoke('draft', id, 'follow up');
+  const response = app.invoke('retry-chat', id, token);
+  assert.ok((await app.invoke('retry-chat', id, token)).error);
+  while (!release) await new Promise(setImmediate);
+  release();
+  const result = await response;
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.workspace.history[0].turns.map(turn => turn.text), ['earlier', 'ok', 'question', 'ok']);
+  assert.equal(result.workspace.history[0].retryRequestId, undefined);
+  assert.ok((await app.invoke('retry-chat', id, token)).error);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2].prompt, 'question');
+  assert.equal(requests[2].options.resume, 'sdk-1');
+  assert.equal(requests[2].options.model, requests[1].options.model);
+  assert.deepEqual(requests[2].options.systemPrompt, requests[1].options.systemPrompt);
+  assert.equal((await app.invoke('state')).drafts[id], 'follow up');
+});
+
+test('retry preserves restart protection for an unsaved follow-up draft', async t => {
+  const app = fixture(t);
+  mkdirSync(join(app.data, 'drafts.json'));
+  app.electron.app.relaunch = () => app.startup.push('relaunch');
+  app.electron.dialog.showMessageBoxSync = () => 0;
+  globalThis.__workbenchFakeQuery = () => { throw new Error('offline'); };
+  await app.start();
+  Object.assign(app.window(), { focus() {}, isMinimized: () => false });
+  const id = (await app.invoke('folder')).workspace.activeId;
+  const failed = await app.invoke('chat', { id, text: 'question' });
+  await app.invoke('draft', id, 'unsaved follow-up');
+  await app.invoke('retry-chat', id, failed.workspace.history[0].retryRequestId);
+  await app.invoke('restart');
+  assert.equal(app.startup.includes('relaunch'), false);
+});
+
+test('安全重启保存选择首个项目前的输入', async t => {
+  const app = fixture(t);
+  app.electron.app.relaunch = () => {};
+  await app.start();
+  await app.invoke('draft', '', '还没有项目');
+  await app.invoke('restart');
+  assert.deepEqual(JSON.parse(readFileSync(join(app.data, 'drafts.json'))), { '': '还没有项目' });
+});
+
+test('活跃请求可取消重启，确认后等待部分回复保存，再启动新实例', async t => {
+  const app = fixture(t);
+  let choose = 0, resumeStream, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  globalThis.__workbenchFakeQuery = () => Object.assign((async function* () {
+    yield { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', delta: { type: 'text_delta', text: '已收到' } } };
+    await new Promise(resolve => { resumeStream = resolve; started(); });
+  })(), { close() {} });
+  app.electron.dialog.showMessageBoxSync = () => choose;
+  app.electron.app.relaunch = () => app.startup.push('relaunch');
+  await app.start();
+  Object.assign(app.window(), { focus() {}, isMinimized: () => false });
+  const id = (await app.invoke('folder')).workspace.activeId;
+  const send = app.invoke('chat', { id, text: '开始' });
+  await ready;
+  await app.invoke('restart');
+  assert.equal((await app.invoke('state')).busyId, id);
+  choose = 1;
+  const restarting = app.invoke('restart');
+  assert.ok(!app.startup.includes('relaunch'));
+  const path = join(app.data, 'sessions.json');
+  renameSync(path, `${path}.backup`);
+  mkdirSync(path);
+  resumeStream();
+  await Promise.all([send, restarting]);
+  assert.deepEqual((await app.invoke('state')).workspace.pendingIds, [id]);
+  assert.ok(!app.startup.includes('quit'));
+  rmSync(path, { recursive: true });
+  await app.invoke('restart');
+  assert.equal(JSON.parse(readFileSync(path)).history[0].turns.at(-1).text, '已收到');
+  assert.deepEqual(app.startup.slice(-2), ['relaunch', 'quit']);
 });
 
 async function reopenDrafts(t, app) {

@@ -22,10 +22,11 @@
     <div class="session_menu">
       <button id="history_toggle" type="button" aria-expanded="false" aria-controls="history" title="会话历史"><span id="active_title">AI 对话</span><span class="chevron" aria-hidden="true"></span></button>
       <section id="history" aria-label="会话历史" hidden>
-        <input id="history_search" type="search" aria-label="搜索会话" placeholder="搜索会话…" autocomplete="off">
+        <input id="history_search" type="search" aria-label="搜索会话标题、项目或消息正文" placeholder="搜索标题、项目或消息正文…" autocomplete="off">
         <div id="history_list"></div>
       </section>
     </div>
+    <button id="export_session" type="button" title="导出当前会话为 Markdown" aria-label="导出当前会话为 Markdown" disabled>导出</button>
     <span class="readonly">只读</span>
     <button id="settings_toggle" class="icon" type="button" title="设置" aria-label="设置">⚙</button>
     <button id="reset" class="icon" type="button" title="新对话" aria-label="新对话" disabled>＋</button>
@@ -59,8 +60,10 @@
       <section id="connection"><h2>官方连接</h2><p class="settings_description">使用 Anthropic 官方服务。发送消息时，相关项目内容会提交给 Anthropic，并按 API 用量计费。</p>
         <div class="setting_group"><label for="key">Anthropic API Key</label><div class="key_row"><input id="key" type="password" maxlength="520" autocomplete="off" spellcheck="false" placeholder="输入 API Key"><button id="save_key" type="button">保存</button></div><p id="key_state" role="status"></p></div>
       </section>
-      <section id="preferences" hidden><h2>显示偏好</h2><div class="setting_group"><label><input id="routine_hints" type="checkbox" checked> 显示连接、回复进度及完成提示</label></div></section>
-      <section id="about" hidden><h2>关于 Code Workbench</h2><dl class="versions"><div><dt>应用版本</dt><dd id="version">—</dd></div><div><dt>内置 Claude Code 运行时</dt><dd id="runtime_version">读取中…</dd></div></dl><p class="settings_description">从 GitHub Releases 获取 MSI 安装包。</p></section>
+      <section id="preferences" hidden><h2>显示偏好</h2><div class="setting_group"><label><input id="routine_hints" type="checkbox" checked> 显示连接、回复进度及完成提示</label></div>
+        <div class="setting_group"><label><input id="minimize_to_tray" type="checkbox" disabled> 最小化到系统托盘</label></div>
+        <div class="setting_group"><button id="safe_restart" type="button">安全重启</button><p id="desktop_status" role="status"></p></div></section>
+      <section id="about" hidden><h2>关于 Code Workbench</h2><dl class="versions"><div><dt>应用版本</dt><dd id="version">—</dd></div><div><dt>内置 Claude Code 运行时</dt><dd id="runtime_version">读取中…</dd></div></dl><p class="settings_description">从 GitHub Releases 获取 MSI 安装包，不会自动安装。</p><div class="setting_group"><div><button id="check_update" type="button">检查更新</button> <button id="open_update" type="button" hidden>下载 MSI</button></div><p id="update_status" role="status"></p><div id="update_notes" hidden></div></div></section>
     </div>
   </div>
 </dialog>
