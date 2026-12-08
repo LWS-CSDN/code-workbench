@@ -2,18 +2,22 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import type { Controls } from './chat.js';
+
+export type RetryMarker = Controls & { resume?: string };
 export type Turn = { role: 'user' | 'assistant'; text: string };
 export type Session = {
   id: string;
   folder: string;
   sdkSessionId?: string;
+  retry?: RetryMarker;
   title?: string;
   turns: Turn[];
   updatedAt: number;
 };
 export type Workspace = { openIds: string[]; activeId?: string; history: Session[] };
 
-type SessionUpdate = Partial<Pick<Session, 'turns' | 'sdkSessionId'>>;
+type SessionUpdate = Partial<Pick<Session, 'turns' | 'sdkSessionId' | 'retry'>>;
 const version = 1;
 const maxTurns = 100;
 
@@ -174,6 +178,10 @@ export class SessionStore {
     if (turns !== undefined) {
       session.turns = copyRetainedTurns(turns);
       withTitle(session, turns);
+    }
+    if ('retry' in changes) {
+      if (changes.retry === undefined) delete session.retry;
+      else session.retry = { ...changes.retry };
     }
     if ('sdkSessionId' in changes) {
       if (changes.sdkSessionId === undefined) delete session.sdkSessionId;

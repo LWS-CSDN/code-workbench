@@ -59,6 +59,7 @@ function fixture(t, { lock = true } = {}) {
     closeWindow() { desktopWindow.emit('close', { preventDefault() { throw new Error('close prevented'); } }); },
     async start() {
       Module._load = (name, ...args) => name === 'electron' ? electron : load(name, ...args);
+      delete require.cache[main]; // Each simulated launch must recreate all main-process state.
       try { require(main); } finally { Module._load = load; }
       await new Promise(setImmediate);
     },
@@ -242,6 +243,41 @@ test('retry sends the original question with its controls and context exactly on
   assert.equal((await app.invoke('state')).drafts[id], 'follow up');
 });
 
+test('restart restores only an explicit failed request, without sending until clicked', async t => {
+  const app = fixture(t), calls = [];
+  globalThis.__workbenchFakeQuery = params => {
+    calls.push(params);
+    const attempt = calls.length;
+    return Object.assign((async function* () {
+      yield { type: 'system', subtype: 'init', session_id: `resume-${attempt}` };
+      if (attempt === 2) {
+        yield { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'partial' } } };
+        throw new Error('offline');
+      }
+      yield { type: 'result', subtype: 'success', result: 'answer' };
+    })(), { close() {} });
+  };
+  await app.start();
+  const id = (await app.invoke('folder')).workspace.activeId;
+  await app.invoke('chat', {id, text:'first'});
+  await app.invoke('chat', {id, text:'second', mode:'plan', model:'claude-sonnet-5-5'});
+  await app.start();
+  const entry = (await app.invoke('state')).workspace.history[0];
+  assert.equal(entry.turns.at(-1).text, 'partial');
+  assert.equal('retry' in entry, false, 'internal resume marker is not public');
+  assert.ok(Number.isInteger(entry.retryRequestId), 'retry missing after restart');
+  assert.equal(calls.length, 2);
+  assert.equal((await app.invoke('retry-chat', id, entry.retryRequestId)).error, undefined);
+  assert.equal(calls[2].prompt, 'second');
+  assert.equal(calls[2].options.resume, 'resume-1');
+  assert.equal(calls[2].options.model, calls[1].options.model);
+  assert.deepEqual(calls[2].options.systemPrompt, calls[1].options.systemPrompt);
+  await app.start();
+  const done = (await app.invoke('state')).workspace.history[0];
+  assert.deepEqual(done.turns.map(t => t.text), ['first','answer','second','answer']);
+  assert.equal(done.retryRequestId, undefined);
+});
+
 test('retry preserves restart protection for an unsaved follow-up draft', async t => {
   const app = fixture(t);
   mkdirSync(join(app.data, 'drafts.json'));
@@ -298,6 +334,8 @@ test('活跃请求可取消重启，确认后等待部分回复保存，再启�
   await app.invoke('restart');
   assert.equal(JSON.parse(readFileSync(path)).history[0].turns.at(-1).text, '已收到');
   assert.deepEqual(app.startup.slice(-2), ['relaunch', 'quit']);
+  await app.start();
+  assert.equal((await app.invoke('state')).workspace.history[0].retryRequestId, undefined, 'stopped requests are not failures');
 });
 
 async function reopenDrafts(t, app) {

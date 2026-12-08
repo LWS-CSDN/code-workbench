@@ -12,7 +12,7 @@ import { DraftBackupError, DraftStore } from './draft-store.js';
 import { SessionStore, type Session, type Turn, type Workspace } from './session-store.js';
 
 export type RendererWorkspace = Omit<Workspace, 'history'> & {
-  history: (Omit<Session, 'sdkSessionId'> & { retryRequestId?: number })[];
+  history: (Omit<Session, 'sdkSessionId' | 'retry'> & { retryRequestId?: number })[];
   pendingIds: string[];
 };
 export type WorkspaceResult = { workspace: RendererWorkspace; error?: string };
@@ -66,11 +66,23 @@ async function start() {
     storageError = `无法加载本地对话历史。${detail}`;
   }
 
-  const pending = new Map<string, { turns: Turn[]; sdkSessionId: string | undefined }>();
+  const pending = new Map<string, { turns: Turn[]; sdkSessionId: string | undefined; retry?: Session['retry'] }>();
   type FailedRequest = { requestId: number; request: SendRequest; resume?: string; turns: Turn[] };
   const failedRequests = new Map<string, FailedRequest>();
   const outcomes = new Map<string, TerminalOutcome>();
   let nextRequestId = 0;
+  for (const session of sessionStore?.snapshot().history ?? []) {
+    const marker = session.retry;
+    if (!marker || typeof marker !== 'object' || Array.isArray(marker) ||
+        Object.keys(marker).some(k => !['mode', 'model', 'resume'].includes(k)) ||
+        (marker.resume !== undefined && !localId(marker.resume))) continue;
+    const turns = session.turns.at(-1)?.role === 'assistant' ? session.turns.slice(0, -1) : session.turns;
+    const question = turns.at(-1);
+    if (question?.role !== 'user' || !question.text.trim() || question.text.length > 16000) continue;
+    const { resume, ...controls } = marker;
+    const request = { ...controls, id: session.id, text: question.text };
+    if (sendRequest(request)) failedRequests.set(session.id, { requestId: ++nextRequestId, request, resume, turns });
+  }
   let active: { id: string; requestId: number; abort: AbortController; finished: Promise<void> } | undefined;
   const window = new BrowserWindow({
     width: 1050, height: 760, minWidth: 560, minHeight: 480, show: false,
@@ -311,7 +323,7 @@ async function start() {
     catch { return reply('请在设置中保存 Anthropic API Key。'); }
     const questionTurns: Turn[] = retry?.turns ?? [...current.turns, { role: 'user', text: prompt }];
     const turns = [...questionTurns];
-    try { sessionStore.update(id, { turns }); }
+    try { sessionStore.update(id, { turns, retry: undefined }); }
     catch { return reply(saveError); }
     committed = true;
     if (!retry) {
@@ -360,8 +372,9 @@ async function start() {
       if (abort.signal.aborted) error = stopped;
       else if (error) failedRequests.set(id, { requestId, request: value, resume, turns: questionTurns });
       if (answer) turns.push({ role: 'assistant', text: answer });
-      if (answer || sdkSessionId !== current.sdkSessionId) {
-        const completion = { turns: turns.slice(-100), sdkSessionId };
+      const retryMarker = error && !abort.signal.aborted ? { model: value.model, mode: value.mode, resume } : undefined;
+      if (answer || sdkSessionId !== current.sdkSessionId || retryMarker) {
+        const completion = { turns: turns.slice(-100), sdkSessionId, retry: retryMarker };
         try { sessionStore.update(id, completion); }
         catch {
           pending.set(id, completion);
