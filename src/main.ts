@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync
 import { isAbsolute, join, relative } from 'node:path';
 import { execFile } from 'node:child_process';
 import { chatOptions, models, type Controls, relayChat, type ToolEvent } from './chat.js';
-import { DraftStore } from './draft-store.js';
+import { DraftBackupError, DraftStore } from './draft-store.js';
 import { SessionStore, type Session, type Turn, type Workspace } from './session-store.js';
 
 export type RendererWorkspace = Omit<Workspace, 'history'> & {
@@ -81,7 +81,10 @@ async function start() {
       if (message !== draftError && !window.isDestroyed()) window.webContents.send('workbench:draft-status', message);
       draftError = message;
     });
-  } catch { draftError = '无法读取本地草稿，本次编辑仅保留在窗口中。'; }
+    if (drafts.backupFile) draftError = `旧草稿无法读取，已备份至 ${drafts.backupFile}。新草稿可正常保存。`;
+  } catch (error) {
+    draftError = error instanceof DraftBackupError ? error.message : '无法读取本地草稿，本次编辑仅保留在窗口中。';
+  }
   ipcMain.on('workbench:draft', (event, id: unknown, text: unknown) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame ||
         !localId(id) || typeof text !== 'string' || !sessionStore?.has(id)) {

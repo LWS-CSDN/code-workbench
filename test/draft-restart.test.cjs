@@ -23,6 +23,8 @@ if (process.versions.electron) {
         };
         const value = () => evaluate(`document.getElementById('prompt').value`);
         if (phase === 'write') {
+          const status = await evaluate(`document.getElementById('workspace_status').innerText`);
+          assert.match(status, /已备份/);
           await input(original);
           await open('beta');
           await input('   ');
@@ -47,6 +49,7 @@ if (process.versions.electron) {
   require('node:test').test('real app restores independent drafts across immediate window closure and restart', async () => {
     const profile = await mkdtemp(join(tmpdir(), 'workbench-draft-restart-'));
     try {
+      await writeFile(join(profile, 'drafts.json'), '{');
       const openIds = ['alpha', 'beta'];
       await writeFile(join(profile, 'sessions.json'), JSON.stringify({ version: 1, activeId: 'alpha', openIds,
         history: openIds.map(id => ({ id, folder: profile, turns: [], updatedAt: 1 })) }));

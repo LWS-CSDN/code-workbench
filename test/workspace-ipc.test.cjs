@@ -98,6 +98,61 @@ test('official request controls reach the readonly SDK and reject unknown select
   }
 });
 
+async function reopenDrafts(t, app) {
+  app.closeWindow();
+  delete require.cache[require.resolve('../dist/main.js')];
+  const reopened = fixture(t);
+  for (const file of ['sessions.json', 'drafts.json']) {
+    writeFileSync(join(reopened.data, file), readFileSync(join(app.data, file)));
+  }
+  await reopened.start();
+  return (await reopened.invoke('state')).drafts;
+}
+
+test('draft recovery preserves valid records beside a damaged record', async t => {
+  const app = fixture(t);
+  const intact = { alpha: '  a\n', beta: '\n b  ' };
+  writeFileSync(join(app.data, 'drafts.json'), JSON.stringify({ ...intact, broken: 42 }));
+  writeFileSync(join(app.data, 'sessions.json'), JSON.stringify({ version: 1, activeId: 'broken', openIds: ['broken'],
+    history: [{ id: 'broken', folder: app.data, turns: [], updatedAt: 1 }] }));
+  await app.start();
+  assert.deepEqual((await app.invoke('state')).drafts, intact);
+  await app.invoke('draft', 'broken', '新文字');
+  assert.deepEqual(await reopenDrafts(t, app), { ...intact, broken: '新文字' });
+});
+
+for (const [label, bytes] of [['截断', Buffer.from([123, 34, 255])], ['数组', Buffer.from('[]')], ['无效 UTF-8', Buffer.from('{"id":"\xff"}', 'latin1')]]) {
+  test(`draft recovery backs up ${label} and resumes saving`, async t => {
+    const app = fixture(t);
+    const path = join(app.data, 'drafts.json');
+    writeFileSync(path, bytes);
+    writeFileSync(`${path}.bak`, 'older');
+    await app.start();
+    assert.match((await app.invoke('state')).draftError, /已备份/);
+    assert.deepEqual(readFileSync(`${path}.bak.1`), bytes);
+    assert.equal(readFileSync(`${path}.bak`, 'utf8'), 'older');
+    const id = (await app.invoke('folder')).workspace.activeId;
+    await app.invoke('draft', id, '恢复后');
+    assert.deepEqual(await reopenDrafts(t, app), { [id]: '恢复后' });
+  });
+}
+
+test('draft recovery protects original when backup fails', async t => {
+  const app = fixture(t);
+  const path = join(app.data, 'drafts.json');
+  writeFileSync(path, '{');
+  t.mock.method(require('node:fs'), 'writeFileSync', (target, ...args) => {
+    if (target === `${path}.bak`) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+    return writeFileSync(target, ...args);
+  });
+  await app.start();
+  assert.match((await app.invoke('state')).draftError, /备份失败.*原文件.*仅保留在窗口中/);
+  const id = (await app.invoke('folder')).workspace.activeId;
+  await app.invoke('draft', id, '临时输入');
+  app.closeWindow();
+  assert.equal(readFileSync(path, 'utf8'), '{');
+});
+
 test('closing immediately persists independent session drafts and explicit deletion', async t => {
   const app = fixture(t);
   await app.start();
