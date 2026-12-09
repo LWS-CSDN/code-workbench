@@ -1,0 +1,1299 @@
+{
+  "referenceCommit": "e69dfb0",
+  "note": "Verified entries identify their actual shared-code or Rust boundary evidence; they do not imply unobserved platform behavior. Linux and Windows hosted native workflows and three-platform actual OS drop delivery are verified. macOS additional drop evidence uses the exact shipped native executable and bridge with a fixture document, not a new full React-workflow claim. The single reference test default change is explicitly reviewed below. On 2026-12-01 six reference suites received explicit Windows fixture/OS-semantics corrections after real runner failures; previous hashes and reasons are retained per suite. POSIX checks remain in place, and Windows private-file tests inspect ACLs instead of meaningless mode bits.",
+  "api": {
+    "SETTINGS_PACKAGES": {
+      "path": "/desktop-api/settings-packages",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "TUNNEL": {
+      "path": "/desktop-api/tunnel",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "TUNNEL_PAIRINGS": {
+      "path": "/desktop-api/tunnel/pairings",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "TUNNEL_SLEEP_GUARD": {
+      "path": "/desktop-api/tunnel/sleep-guard",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "TUNNEL_INSTALLATION": {
+      "path": "/desktop-api/tunnel/installation",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "CHAT_SESSION_PREPARATIONS": {
+      "path": "/desktop-api/chat-settings/session-import-preparations",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "CHAT_SETTINGS": {
+      "path": "/desktop-api/chat-settings",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "CHAT_SOUND_PREVIEWS": {
+      "path": "/desktop-api/chat-settings/sound-previews",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "CHAT_CATALOG": {
+      "path": "/desktop-api/chat-settings/catalog",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs",
+        "test/contracts/raw-catalogs.test.cjs",
+        "test/contracts/chat-settings-ui.test.cjs"
+      ]
+    },
+    "MEMBER_ENTITLEMENT_AUTHORITY": {
+      "path": "/desktop-api/internal/member-entitlement",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/member-flows.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "MEMBER_ACCOUNTS": {
+      "path": "/desktop-api/member-accounts",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/member-flows.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "MEMBER_ACTIVE_ACCOUNT": {
+      "path": "/desktop-api/member-accounts/active",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/member-flows.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "MEMBER_EMAIL_AUTH": {
+      "path": "/desktop-api/member-accounts/email-auth",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/member-flows.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "MEMBER_AUTH_CONFIG": {
+      "path": "/desktop-api/member-accounts/auth-config",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/member-flows.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "MEMBER_AUTH_REQUESTS": {
+      "path": "/desktop-api/member-accounts/auth-requests",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/member-flows.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "MEMBER_AUTH_POLLS": {
+      "path": "/desktop-api/member-accounts/auth-polls",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/member-flows.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "CLAUDE_AUTO_UPDATE": {
+      "path": "/desktop-api/providers/claude-code/auto-update",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "CLAUDE_CONFIG_DIRECTORY": {
+      "path": "/desktop-api/providers/claude-code/config-directory",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "CLAUDE_NONESSENTIAL_TRAFFIC": {
+      "path": "/desktop-api/providers/claude-code/nonessential-traffic",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "CLAUDE_MODELS": {
+      "path": "/desktop-api/providers/claude-code/models",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "CLAUDE_SETTINGS": {
+      "path": "/desktop-api/providers/claude-code/settings",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "SETTINGS": {
+      "path": "/desktop-api/settings",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/concurrency.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "TERMINALS": {
+      "path": "/desktop-api/terminals",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/terminal.test.cjs",
+        "test/contracts/restoration.test.cjs"
+      ]
+    },
+    "TERMINAL": {
+      "path": "/desktop-api/terminals/:terminalId",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/terminal.test.cjs",
+        "test/contracts/restoration.test.cjs"
+      ]
+    },
+    "TERMINAL_INPUT": {
+      "path": "/desktop-api/terminals/:terminalId/input",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/terminal.test.cjs",
+        "test/contracts/restoration.test.cjs"
+      ]
+    },
+    "TERMINAL_EVENTS": {
+      "path": "/desktop-api/terminals/:terminalId/events",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/terminal.test.cjs",
+        "test/contracts/restoration.test.cjs"
+      ]
+    },
+    "SETTINGS_VIEWS": {
+      "path": "/desktop-api/settings-views",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "ACCOUNT_USAGE": {
+      "path": "/desktop-api/account-usage",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/account-usage.test.cjs",
+        "test/contracts/provider-usage.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "ACCOUNT_USAGE_REFRESHES": {
+      "path": "/desktop-api/account-usage-refreshes",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/account-usage.test.cjs",
+        "test/contracts/provider-usage.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "USAGE_REPORT": {
+      "path": "/desktop-api/usage-report",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "USAGE_REPORT_REFRESHES": {
+      "path": "/desktop-api/usage-report-refreshes",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "ACCOUNTS": {
+      "path": "/desktop-api/accounts",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "ACTIVE_ACCOUNT": {
+      "path": "/desktop-api/active-account",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "ACCOUNT_VIEWS": {
+      "path": "/desktop-api/account-views",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs"
+      ]
+    },
+    "PROVIDER_USAGE": {
+      "path": "/desktop-api/provider-usage",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/account-usage.test.cjs",
+        "test/contracts/provider-usage.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "PROVIDER_USAGE_REFRESHES": {
+      "path": "/desktop-api/provider-usage-refreshes",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/account-usage.test.cjs",
+        "test/contracts/provider-usage.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "SESSIONS": {
+      "path": "/desktop-api/sessions",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/concurrency.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "FAVORITE_SESSIONS": {
+      "path": "/desktop-api/favorite-sessions",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/session-rename.test.cjs",
+        "test/contracts/source-parser.test.cjs",
+        "test/contracts/events.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "ACTIVE_SESSIONS": {
+      "path": "/desktop-api/active-sessions",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/session-rename.test.cjs",
+        "test/contracts/source-parser.test.cjs",
+        "test/contracts/events.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "WORKSPACE": {
+      "path": "/desktop-api/workspace",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/concurrency.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "WORKSPACE_LAYOUT": {
+      "path": "/desktop-api/workspace-layout",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/concurrency.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "WORKSPACE_RESTORATIONS": {
+      "path": "/desktop-api/workspace-restorations",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/terminal.test.cjs",
+        "test/contracts/restoration.test.cjs"
+      ]
+    },
+    "FOLDER_SELECTIONS": {
+      "path": "/desktop-api/folder-selections",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/headless-picker.test.cjs"
+      ]
+    },
+    "PROJECT_ORDER": {
+      "path": "/desktop-api/project-order",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/project-import.test.cjs",
+        "test/contracts/product.test.cjs"
+      ]
+    },
+    "PROJECTS": {
+      "path": "/desktop-api/projects",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/concurrency.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "PROJECT": {
+      "path": "/desktop-api/projects/:projectId",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/concurrency.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ]
+    },
+    "PROJECT_SCOPE": {
+      "path": "/desktop-api/projects/:projectId/session-scope",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/session-rename.test.cjs",
+        "test/contracts/source-parser.test.cjs",
+        "test/contracts/events.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "PROJECT_SESSION": {
+      "path": "/desktop-api/projects/:projectId/sessions/:sessionId",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/session-rename.test.cjs",
+        "test/contracts/source-parser.test.cjs",
+        "test/contracts/events.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "SESSION_READS": {
+      "path": "/desktop-api/projects/:projectId/sessions/:sessionId/read-receipts",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/session-rename.test.cjs",
+        "test/contracts/source-parser.test.cjs",
+        "test/contracts/events.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "PROJECT_IMPORTS": {
+      "path": "/desktop-api/project-imports",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/project-import.test.cjs",
+        "test/contracts/product.test.cjs"
+      ]
+    },
+    "PROJECT_SESSION_IMPORTS": {
+      "path": "/desktop-api/projects/:projectId/session-imports",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/session-rename.test.cjs",
+        "test/contracts/source-parser.test.cjs",
+        "test/contracts/events.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "PROJECT_SESSIONS": {
+      "path": "/desktop-api/projects/:projectId/sessions",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/session-rename.test.cjs",
+        "test/contracts/source-parser.test.cjs",
+        "test/contracts/events.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    },
+    "BACKEND_RESTARTS": {
+      "path": "/desktop-api/backend-restarts",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/project-import.test.cjs",
+        "test/contracts/product.test.cjs"
+      ]
+    },
+    "EVENTS": {
+      "path": "/desktop-api/events",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/events.test.cjs",
+        "test/contracts/stream-shutdown.test.cjs"
+      ]
+    },
+    "SESSION_SOURCE_SYNCS": {
+      "path": "/desktop-api/session-source-syncs",
+      "status": "verified",
+      "evidence": [
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/session-rename.test.cjs",
+        "test/contracts/source-parser.test.cjs",
+        "test/contracts/events.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ]
+    }
+  },
+  "referenceSuites": {
+    "account-menu.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/account-menu.test.cjs"
+      ],
+      "sha256": "2c1ef9c1c33fc95707b9eda829083b47772c850d91c3742c6c625859c1e44c12",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "account-usage.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/account-usage.test.cjs",
+        "test/contracts/provider-usage.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ],
+      "sha256": "7d602262461d858bf7431d56e4aa1bea5b8d52fee2cb6af1c2092388a309e482",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "api-connection.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/api-connection.test.cjs"
+      ],
+      "sha256": "db8fe4aee74774aae20e018edc87ac99d298f904cd382b726510d0fe8f334d73",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "backend-events.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/events.test.cjs",
+        "test/contracts/stream-shutdown.test.cjs"
+      ],
+      "sha256": "67def22dbf8dc4a6c6d5ba213a47d634e4a05250b51679471c6a3f7db3b14887",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "backend-request.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/proxy.test.cjs",
+        "test/contracts/settings-rpc.test.cjs"
+      ],
+      "sha256": "aad6122b83e0dc50379dc54e86bd16977f1ab6f8c0d93433a7658cb27c437d6e",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "build-command.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/production-entrypoints.test.cjs",
+        "test/contracts/native-launcher.test.cjs",
+        "test/contracts/browser-dev.test.cjs"
+      ],
+      "sha256": "3db0076c0c1223aefb6ef447c050c1ca364f1c923c943d4f23b0cd4512a1de78",
+      "assessment": "Original behavioral scenarios retained with explicitly reviewed Windows fixture and filesystem semantics; no scenario removed.",
+      "previousSha256": "5ce8a4840f1dde8ac28c70c9c076289306b64077dfb19070ee23d7dec569376b",
+      "platformReview": {
+        "date": "2026-12-01",
+        "reason": "Normalize Windows and Git Bash directory separators before comparing the same forwarded path and arguments."
+      }
+    },
+    "built-route-assets.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/built-route-assets.test.cjs"
+      ],
+      "sha256": "77be18c7474605d9b0ea5127ce8c5434b43edc5eacc902e9d5ff46d5b31b3a89",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "chat-settings-controls.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/chat-settings-controls.test.cjs",
+        "test/contracts/raw-catalogs.test.cjs",
+        "test/contracts/chat-settings-ui.test.cjs"
+      ],
+      "sha256": "e58e26441c329a4c07cdd7ba962d252304f2435c1590407b9b43868691277ba4",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "chat-settings.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/loading-settings.test.cjs",
+        "test/contracts/settings-effects.test.cjs"
+      ],
+      "sha256": "17309a5b96f3ce49c0f2d2e891335586b0491a70c147666abfd210252cc2ae6d",
+      "reviewNote": "Retired chatPageSize control expectation updated to current upstream chatMessagesPerPage=20. Existing scenarios preserved; prior suite acceptance reset.",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "desktop-shortcuts.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/desktop-shortcuts.test.cjs"
+      ],
+      "sha256": "e50c40f66f12a5d43c6d49f1b6f66daef25a9d450ccef5b3d1d9d55d98233625",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "dev-app.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/native-launcher.test.cjs",
+        "test/contracts/runtime-bundle.test.cjs",
+        "test/contracts/browser-dev.test.cjs"
+      ],
+      "sha256": "4547801dd167bb31f4cc1cd2b80d458034d5b0629a597f384620e6159de68680",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "device-settings.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/concurrency.test.cjs",
+        "test/contracts/recovery.test.cjs",
+        "test/contracts/settings-effects.test.cjs"
+      ],
+      "sha256": "5a2bcfc83cb0afcad376fd6efed0cd2046b2980109378e77269800a9dd3430bf",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "diagnostics.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-effects.test.cjs"
+      ],
+      "sha256": "9b97043da9643eaf859588bd8b041ad31b297d4afce7ec9b37ade3ba8e53a05c",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "fast-mode-availability.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/fast-mode-availability.test.cjs"
+      ],
+      "sha256": "dec33205c600f6c361a4e27243ce0eb927b4b91c1a429fab625378dc33046ef1",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "floating-sidebar.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/floating-sidebar.test.cjs"
+      ],
+      "sha256": "ee2dc9131563f229776ec76c496c407f2d27955f4c3861508a0580113bd2f378",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "gitignore-availability.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/gitignore-availability.test.cjs"
+      ],
+      "sha256": "88797f4a28f04990f21bab82ef152445cab2a0bab844b9f0f832482d4129792c",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "interface-settings.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/concurrency.test.cjs",
+        "test/contracts/settings-rpc.test.cjs"
+      ],
+      "sha256": "581ec62100002ae6ba80cc6d07ec69c028aed3d0269ef80c7c879ad98fa54e82",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "local-service.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/restoration.test.cjs",
+        "test/contracts/events.test.cjs",
+        "test/contracts/terminal.test.cjs"
+      ],
+      "sha256": "6609b6f5c5bd1068ddc5580aeda643dde10937ba7ca8f15010afe1df1c1783bc",
+      "assessment": "Original behavioral scenarios retained with explicitly reviewed Windows fixture and filesystem semantics; no scenario removed.",
+      "previousSha256": "a695011d276849cba702fc2065c3ce0d783317c2df04aa16100c87ac20e56fcd",
+      "platformReview": {
+        "date": "2026-12-01",
+        "reason": "Close the second SQLite handle before fixture deletion; retry transient Windows process directory locks after terminal shutdown."
+      }
+    },
+    "member-accounts.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/member-flows.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ],
+      "sha256": "e045ee6baae47a03892546242917479e37fd58ed98689874c85c76fb01cf0877",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "member-auth.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/member-flows.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/recovery.test.cjs"
+      ],
+      "sha256": "e96594fbba7ef08c80696d5dc1d3bb81354d53e9c173b89fdbd3e299fe6e9696",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "member-greeting.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/member-greeting.test.cjs"
+      ],
+      "sha256": "1aa584b1424db2e8f7bd38fd35df7705224893caaf33e259f68182886604e3c9",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "member-onboarding.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/member-onboarding.test.cjs"
+      ],
+      "sha256": "f91d85f973d2cf2c58020464b92364b11ac70005fcee45aa7b5610fe0e852e8c",
+      "assessment": "Original onboarding scenarios and linking effects retained; bounded DOM-condition polling replaces a fixed one-frame scheduling assumption.",
+      "previousSha256": "615a0bef8814d88e569d52e9ef373455cd7c2bec28e5ce150f805b3ca19de66f",
+      "platformReview": {
+        "date": "2026-12-01",
+        "reason": "Wait for the observable signed-in workspace on slow Windows runners instead of assuming the React transition completes in one 20ms flush; all original linking/toast assertions remain."
+      },
+      "settingsInitializationReview": {
+        "date": "2026-12-08",
+        "previousSha256": "d4918741cc24331cac29aaa5003282ec0844dc5a08014c2b97fee68ab9e23933",
+        "reason": "Provide the new post-login initialization dependency in the renderer fixture; all original onboarding/linking/splash assertions are unchanged. Fresh-profile initialization is separately verified by settings-startup.test.cjs."
+      }
+    },
+    "new-tab-menu.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/new-tab-menu.test.cjs"
+      ],
+      "sha256": "9874b90aa3249cd69e247ceff550b1d661aede84a858553bf8657c9694180328",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "project-drag-activation.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/project-drag-activation.test.cjs"
+      ],
+      "sha256": "43fa76ab19036a53f0b0a091cff17eceddecce2286d23cc267a5fa4ca5ebecb0",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "project-migration.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/project-import.test.cjs",
+        "test/contracts/recovery.test.cjs",
+        "test/contracts/remaining-api.test.cjs"
+      ],
+      "sha256": "c78669f405bf97d24b857f8437d5a96108c763b0cd9443f127e5e238059de775",
+      "assessment": "Original behavioral scenarios retained with explicitly reviewed Windows fixture and filesystem semantics; no scenario removed.",
+      "previousSha256": "403581e14f3015eb4370d879f2f6520d63d55cf70318142eee31655bb1aa55fa",
+      "platformReview": {
+        "date": "2026-12-01",
+        "reason": "Close the auxiliary SQLite connection before the earlier fixture cleanup hook runs on Windows."
+      }
+    },
+    "project-order.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/remaining-api.test.cjs"
+      ],
+      "sha256": "d565de933b591325e97170dbec1ae127f97e878590943b64e899658b93845d45",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "provider-controls.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/provider-controls.test.cjs"
+      ],
+      "sha256": "9f34a6545208c2d261c9f97871f1b346aad552f72479fb4664c582c2d50e6fff",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "provider-settings.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/provider-settings.test.cjs"
+      ],
+      "sha256": "7b06cf02006b7dc5a5d2fa7042ea8851047a7af0759c6b6847c06baca490a4e9",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "provider-structured.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/provider-structured.test.cjs"
+      ],
+      "sha256": "6606c94e1ed91a8162e89b637cbb2d62337f689a5b1949e8fcdd9770f3cdbe4f",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "provider-topics.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/provider-topics.test.cjs"
+      ],
+      "sha256": "a8c77b0cc0066ef4ffa27b5d8683320493f854c1987c6ba27b41713eebf79295",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "provider-usage.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/provider-usage.test.cjs",
+        "test/contracts/account-usage.test.cjs"
+      ],
+      "sha256": "8f34f551c835da89b3f9b520ebac27fab6355b19fdbe0d2f2a4cf2a2fdb45e94",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "routes.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/routes.test.cjs"
+      ],
+      "sha256": "6fb1dc9cfb671d9c8e22223fbd964f39febad5d9e04169dddce751949b7950f0",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "runtime.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/lifecycle.test.cjs",
+        "test/contracts/proxy.test.cjs",
+        "test/contracts/recovery.test.cjs",
+        "test/contracts/new-session-save.test.cjs",
+        "test/contracts/stream-shutdown.test.cjs"
+      ],
+      "sha256": "bdefbb1c5cdbec6f9a81eb32e1029b09b66613666d7b8a855537d7008566842e",
+      "assessment": "Original behavioral scenarios retained with explicitly reviewed Windows fixture and filesystem semantics; no scenario removed.",
+      "previousSha256": "f7afd80ed571094d830ae6dd1abc80bfcde18d9f8e382c0bd49aa7470d3883e7",
+      "platformReview": {
+        "date": "2026-12-01",
+        "reason": "Keep POSIX 0600 and graceful exit assertions; Windows checks owner-private ACLs and the actual terminated owned PID instead of unsupported POSIX mode/exit semantics."
+      }
+    },
+    "session-list.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/session-list.test.cjs"
+      ],
+      "sha256": "82f4520977499d6498d62e5a18c1d398c72bbdc17ef4042a1293b495ac846d8f",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "session-source-sync.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/source-parser.test.cjs",
+        "test/contracts/session-rename.test.cjs"
+      ],
+      "sha256": "4764c352f5519a48fe9f6fcbd5cf84138d745618a5adf6b890eb2262aa843e93",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "settings-navigation.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/settings-navigation.test.cjs"
+      ],
+      "sha256": "8b92b9693a42ff77753164d41a907fc897f86bbf1cb88697a577c095c1540c61",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "settings-package-controls.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/settings-package-controls.test.cjs"
+      ],
+      "sha256": "8459b51ba85cf1aedbcb0dc396ab5d3ec529ffdf8ac507d30059f6d3dd230ddd",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "settings-packages.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/delegated-actions.test.cjs"
+      ],
+      "sha256": "5a13b6cd883c490e02dc3b8346612fbd291ffc69da9373c3a195c2c5cfe35f28",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "settings-sidebar.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/settings-sidebar.test.cjs"
+      ],
+      "sha256": "f6ea4f102f50711d2f6e09535aa4c90b72c64f301f0942a400104f3e5ab75749",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "shell-theme.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/shell-theme.test.cjs"
+      ],
+      "sha256": "fc53ee98d19460b24e54461f1f1b5f763b09b0feb8665d57e0121f9235217582",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "tab-drag.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/tab-drag.test.cjs"
+      ],
+      "sha256": "ccab1eddd193a26003de42545fc0918f9e1c8806434a63cf010bda5da42bc78e",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately.",
+      "nativeDropReview": {
+        "previousSha256": "63035bfbbb77a633a644f1afa6af2b720c01f11dd09a4888d533a4d32a51fab9",
+        "reason": "Retain panel-transfer assertions and add observed native OS file overlay regression; native files leave chat uncovered while workspace-tab drags retain panel targets."
+      }
+    },
+    "terminal-manager.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/terminal.test.cjs",
+        "test/contracts/restoration.test.cjs"
+      ],
+      "sha256": "92f8f3daacf2ed145776c4fcfff7becc080c98e7ec9147fccb8398b7c6f60c05",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "terminal-theme.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/terminal-theme.test.cjs"
+      ],
+      "sha256": "14f963c85966c92e44b61a229f5b04d75c11451407d24761c5f992f4e34b34a1",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "tunnel-controls.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/events.test.cjs"
+      ],
+      "sha256": "1be679757e7cd45f7c673fd45ad346f91e21d4608383491e06d7c05a5b1fa1fd",
+      "assessment": "Rust black-box coverage of the suite boundary; original reference scenarios also retained and executed."
+    },
+    "work-page.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/work-page.test.cjs"
+      ],
+      "sha256": "5d518891f17dd3e1aad20323402631efaf7cd04f7fe43d313998ad53f6c5b465",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "workspace-active-view.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/workspace-active-view.test.cjs"
+      ],
+      "sha256": "1206dcdc28fa88f6f8852fd59fdbb54bdbc14371ff967d8a3f8bcb17ff7c6c2f",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "workspace-frame.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/workspace-frame.test.cjs"
+      ],
+      "sha256": "ec08e5a50c44bcc975e9ee2ef504282b3efe6add1dc079fc039b678b181d97d7",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "workspace-layout.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/workspace-layout.test.cjs"
+      ],
+      "sha256": "a0065c3cfa17a248b3db79fbc35b979c07a12aa8d1ee481a997989bf9f72e838",
+      "assessment": "Shared renderer/helper implementation retained. This reference suite runs unchanged against that shared code; Rust service boundary is exercised separately."
+    },
+    "workspace-record.test.cjs": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/recovery.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/contracts/restoration.test.cjs"
+      ],
+      "sha256": "9224bd6105b590b4bbc26c6423cc40d03b6dfcb96a6b64daf91c861a05ae8ad0",
+      "assessment": "Original behavioral scenarios retained with explicitly reviewed Windows fixture and filesystem semantics; no scenario removed.",
+      "previousSha256": "7530db7b01bcf5823237c6956c1f6b31819746c5b3395119402bb0ff71741855",
+      "platformReview": {
+        "date": "2026-12-01",
+        "reason": "Keep POSIX 0600 assertion; Windows verifies current-user access and rejects Everyone, Authenticated Users and Users allow ACLs."
+      }
+    }
+  },
+  "acceptance": {
+    "http-host": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "bootstrap-csrf-origin": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/host.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/contracts/dev-origin.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "sqlite-schema-and-migrations": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/recovery.test.cjs",
+        "test/contracts/product.test.cjs",
+        "test/contracts/concurrency.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "project-import-and-hierarchy": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/project-import.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "workspace-tabs-splits-and-recovery": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/restoration.test.cjs",
+        "test/contracts/recovery.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "session-original-data-and-file-sync": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/sessions.test.cjs",
+        "test/contracts/source-parser.test.cjs",
+        "test/contracts/session-rename.test.cjs",
+        "test/contracts/new-session-save.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "member-auth-and-entitlement": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/product.test.cjs",
+        "test/contracts/member-flows.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "provider-accounts-and-usage": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/account-usage.test.cjs",
+        "test/contracts/provider-usage.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "settings-parity-scopes-and-effects": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/settings-rpc.test.cjs",
+        "test/contracts/settings-effects.test.cjs",
+        "test/contracts/loading-settings.test.cjs",
+        "test/contracts/delegated-actions.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "docs/tauri-validation.md",
+        "test/contracts/raw-catalogs.test.cjs",
+        "test/contracts/chat-settings-ui.test.cjs"
+      ]
+    },
+    "terminal-pty-input-resize-and-exit": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/terminal.test.cjs",
+        "test/contracts/restoration.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "backend-identity-reuse-ownership-and-recovery": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/lifecycle.test.cjs",
+        "test/contracts/proxy.test.cjs",
+        "test/contracts/recovery.test.cjs",
+        "test/contracts/remaining-api.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "http-streaming-and-websocket-proxy": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/proxy.test.cjs",
+        "test/contracts/chat-picker.test.cjs",
+        "test/contracts/stream-shutdown.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "sse-reconnect-and-expiry": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/events.test.cjs",
+        "test/contracts/stream-shutdown.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "native-folder-selection-and-drop": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/headless-picker.test.cjs",
+        "test/contracts/chat-picker.test.cjs",
+        "test/contracts/native-chat-drop.test.cjs",
+        "src-tauri/src/native_drop.rs",
+        "docs/tauri-validation.md",
+        "docs/native-acceptance/windows-0.1.3.json",
+        "docs/native-acceptance/linux-0.1.3.json",
+        "docs/native-acceptance/macos-0.1.3.json",
+        "scripts/native-ui/macos-drop.cjs",
+        "scripts/native-ui/drop-macos.swift"
+      ],
+      "assessment": "Actual installed Windows OLE and Linux Xdnd drops/pickers passed in their complete 24-step React workflows. macOS AppKit file/folder/image drops passed using the exact ZIP native executable and its embedded bridge in a fixture document, including original OS pasteboard paths and image bytes; earlier real macOS folder selection remains documented. macOS fixture delivery is not a newly observed full React workflow. No personal desktop automation."
+    },
+    "native-window-menu-single-instance-and-quit": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/native-launcher.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "node-runtime-and-native-module-packaging": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/runtime-bundle.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "browser-full-workflow": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/browser-dev.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "macos-native-full-workflow": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/native-launcher.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    },
+    "windows-native-full-workflow": {
+      "status": "verified",
+      "evidence": [
+        "docs/tauri-validation.md",
+        "docs/native-acceptance/windows-0.1.3.json",
+        "scripts/native-ui/run.cjs",
+        "scripts/native-ui/drop-windows.ps1",
+        "scripts/native-ui/actions-windows.ps1"
+      ],
+      "assessment": "Exact 0.1.3 NSIS installer on a disposable hosted Windows desktop: all 24 native steps passed, including real OLE file/folder/image drops with original callback paths, native folder picker, official CLI streaming and Write, PTY I/O, split layout, settings, single instance, native quit cancel/confirm with exit 0, owned backend stop, restored live PTY/chat and separate backend survival. Member/model services use local deterministic fixtures."
+    },
+    "linux-native-full-workflow": {
+      "status": "verified",
+      "evidence": [
+        "docs/tauri-validation.md",
+        "docs/native-acceptance/linux-0.1.3.json",
+        "scripts/native-ui/run.cjs",
+        "scripts/native-ui/drop-linux.py",
+        "scripts/native-ui/actions-linux.py"
+      ],
+      "assessment": "Installed 0.1.3 DEB on an isolated hosted Linux desktop: 24 native workflow steps passed, including actual Xdnd file/folder/image drops, native folder picker, official CLI streaming and Write, PTY I/O, nested splits, settings, native quit cancel/confirm, owned backend termination, real restored terminal/chat and separate backend survival. Member/model services are deterministic local fixtures; no production OAuth or paid model availability claim."
+    },
+    "production-cutover-and-electron-removal": {
+      "status": "verified",
+      "evidence": [
+        "test/contracts/production-entrypoints.test.cjs",
+        "test/contracts/native-launcher.test.cjs",
+        "test/contracts/runtime-bundle.test.cjs",
+        "docs/tauri-validation.md"
+      ]
+    }
+  }
+}

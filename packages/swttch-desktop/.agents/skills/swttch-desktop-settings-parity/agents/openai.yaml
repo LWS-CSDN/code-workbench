@@ -1,0 +1,3 @@
+interface:
+  display_name: "Swttch Desktop Settings Parity"
+  short_description: "Audit and integrate plugin settings into Desktop"

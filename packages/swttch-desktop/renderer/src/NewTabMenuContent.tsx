@@ -1,0 +1,8 @@
+import { t, useShellTranslation } from './i18n';
+export function NewTabMenuContent({ pending, onCreate, onCreateTerminal }: { pending: boolean; onCreate: () => void; onCreateTerminal: () => void }) { useShellTranslation();
+  return <section role="menu" aria-label={t("Open new tab")} className="w-56 rounded-lg border border-divider bg-navigation p-1 text-sm text-foreground">
+    <button type="button" role="menuitem" disabled={pending} onClick={onCreate} className="project-menu-item flex items-center gap-2"><svg aria-hidden="true" className="size-4 shrink-0 fill-none stroke-current" viewBox="0 0 24 24" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2v-9.5A8.5 8.5 0 0 1 10.5 4H15m4-2v8m-4-4h8" /></svg>{t("New chat tab")}</button>
+    <button type="button" role="menuitem" disabled={pending} onClick={onCreateTerminal} className="project-menu-item flex items-center gap-2"><svg aria-hidden="true" className="size-4 shrink-0 fill-none stroke-current" viewBox="0 0 24 24" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3 3-3 3m6 0h4" /></svg>{t("New terminal tab")}</button>
+    <button type="button" role="menuitem" disabled className="project-menu-item flex items-center gap-2"><svg aria-hidden="true" className="size-4 shrink-0 fill-none stroke-current" viewBox="0 0 24 24" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18" /></svg>{t("New browser tab")}<span className="ms-auto text-[10px]">{t("Coming soon")}</span></button>
+  </section>;
+}

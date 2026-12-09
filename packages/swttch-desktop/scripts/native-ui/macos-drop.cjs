@@ -1,0 +1,32 @@
+if(process.env.GITHUB_ACTIONS!=='true'||process.platform!=='darwin'){console.error('macOS native drop requires a disposable macOS GitHub runner');process.exit(1);}
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
+const {spawn,execFileSync}=require('node:child_process'),{once}=require('node:events');
+const root=path.resolve(__dirname,'../..'),evidence=path.join(root,'artifacts/native-ui-evidence');fs.mkdirSync(evidence,{recursive:true});
+const home=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'swttch-macos-drop-'))),observed=[],steps=[];let child,server;
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,label){for(let i=0;i<200;i++){if(await fn())return;await pause(100);}throw Error('Timed out '+label);}
+async function main(){
+ const assets=path.join(root,'artifacts/native-ui'),zip=fs.readdirSync(assets).find(f=>f.endsWith('.zip'));assert(zip);
+ execFileSync('ditto',['-x','-k',path.join(assets,zip),home]);const bundle=path.join(home,'Swttch.app');execFileSync('codesign',['--verify','--deep','--strict',bundle]);
+ // This boundary fixture exercises the exact shipped native executable and bridge. Windows/Linux
+ // separately verify the complete installed React UI; this is not a macOS full-workflow claim.
+ const frame=`<html><body style="margin:0;background:#eee">Native chat drop target<script>addEventListener('swttch-native-drop',e=>parent.postMessage({kind:'frame',entries:e.detail},'*'));addEventListener('drop',async e=>{for(const file of e.dataTransfer.files)parent.postMessage({kind:'image',name:file.name,type:file.type,bytes:[...new Uint8Array(await file.arrayBuffer())]},'*')});</script></body></html>`;
+ const page=`<html><body style="margin:0"><iframe src="/frame" style="border:0;width:100vw;height:100vh"></iframe><script>const original=window.__swttchNativeDrop;window.__swttchNativeDrop=(entries,position)=>{fetch('/observe',{method:'POST',body:JSON.stringify({kind:'native',entries,position,hit:document.elementFromPoint(position.x,position.y)?.tagName,bridge:typeof original})});original(entries,position)};addEventListener('message',e=>fetch('/observe',{method:'POST',body:JSON.stringify(e.data)}));fetch('/observe',{method:'POST',body:JSON.stringify({kind:'ready'})});</script></body></html>`;
+ server=http.createServer(async(req,res)=>{if(req.url==='/observe'){let body='';for await(const chunk of req)body+=chunk;observed.push(JSON.parse(body));fs.writeFileSync(path.join(evidence,'macos-drop-events.json'),JSON.stringify(observed,null,2));res.end('ok');return;}res.setHeader('content-type','text/html');res.end(req.url==='/frame'?frame:page);});server.listen(0,'127.0.0.1');await once(server,'listening');const origin='http://127.0.0.1:'+server.address().port;
+ const log=fs.openSync(path.join(evidence,'macos-native.log'),'a');child=spawn(path.join(bundle,'Contents/MacOS/swttch-desktop'),[],{env:{...process.env,SWTTCH_DESKTOP_HOME:path.join(home,'data'),SWTTCH_RENDERER_URL:origin,SWTTCH_DEV_ORIGIN:origin,SWTTCH_PLUGIN_AUTO_UPDATE:'0',SWTTCH_NATIVE_DROP_TRACE:'1'},detached:true,stdio:['ignore',log,log]});
+ await until(()=>observed.some(e=>e.kind==='ready'),'native WebView fixture ready');
+ const helper=path.join(home,'native-drop-source');execFileSync('xcrun',['swiftc',path.join(__dirname,'drop-macos.swift'),'-o',helper],{stdio:'inherit',timeout:60000});
+ const query=`import Cocoa;import CoreGraphics;let rows=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],0) as! [[String:Any]];let w=rows.first{($0[kCGWindowOwnerPID as String] as? Int)==${child.pid} && ($0[kCGWindowLayer as String] as? Int)==0}!;let b=w[kCGWindowBounds as String] as! [String:Double];print(String(b["X"]!+b["Width"]!/2)+","+String(b["Y"]!+b["Height"]!/2))`;
+ fs.writeFileSync(path.join(home,'window.swift'),query);const [x,y]=execFileSync('xcrun',['swift',path.join(home,'window.swift')],{encoding:'utf8',timeout:60000}).trim().split(',').map(Number);assert(Number.isFinite(x)&&Number.isFinite(y));
+ const folder=path.join(home,'한글 project & space');fs.mkdirSync(folder);const file=path.join(folder,'한글 attachment & space.txt');fs.writeFileSync(file,'native dropped attachment');const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=','base64'),image=path.join(folder,'native-image.png');fs.writeFileSync(image,png);
+ for(const target of [folder,file,image]){
+  const offset=observed.length,request=path.join(evidence,'macos-source-'+steps.length+'.json'),result=request+'.result';fs.writeFileSync(request,JSON.stringify({x,y,paths:[target]}));
+  execFileSync(helper,[request,result],{stdio:'inherit',timeout:20000});const source=JSON.parse(fs.readFileSync(result));assert.equal(source.operation,1,'AppKit destination accepted copy');
+  await until(()=>observed.slice(offset).some(e=>e.kind==='native'),'real AppKit native callback');const native=observed.slice(offset).find(e=>e.kind==='native');assert.equal(source.pasteboardPaths.length,1);assert.deepEqual(native.entries.map(e=>e.path),source.pasteboardPaths,'Preserve the actual OS pasteboard spelling, including macOS Unicode decomposition');assert.equal(fs.statSync(native.entries[0].path).ino,fs.statSync(target).ino,'Drop identifies the original file');
+  await until(()=>observed.slice(offset).some(e=>e.kind==='frame'),'actual iframe bridge delivery');
+  if(target===image){await until(()=>observed.slice(offset).some(e=>e.kind==='image'),'image File byte delivery');const value=observed.slice(offset).find(e=>e.kind==='image');assert.equal(value.type,'image/png');assert.deepEqual(Buffer.from(value.bytes),png);}
+  steps.push({name:'native-appkit-drop',path:target,passed:true});execFileSync('screencapture',['-x',path.join(evidence,'macos-drop-'+steps.length+'.png')]);
+ }
+ fs.writeFileSync(path.join(evidence,'macos-complete.json'),JSON.stringify({complete:true,steps,boundary:'Exact shipped macOS Tauri executable and bridge; local fixture document, not the complete React workflow'},null,2));console.log('MACOS_NATIVE_DROP_PASS '+steps.length);
+}
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(child?.pid&&child.exitCode===null&&child.signalCode===null){try{process.kill(-child.pid,'SIGKILL');}catch(e){if(e.code!=='ESRCH')throw e;}}server?.close();await fs.promises.rm(home,{recursive:true,force:true,maxRetries:5});});

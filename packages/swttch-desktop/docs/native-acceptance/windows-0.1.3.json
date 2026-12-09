@@ -1,0 +1,136 @@
+{
+  "platform": "win32",
+  "release": "candidate-0.1.3-final",
+  "steps": [
+    {
+      "name": "installed-native-renderer",
+      "passed": true
+    },
+    {
+      "name": "email-login-through-ui",
+      "passed": true
+    },
+    {
+      "name": "project-dialog-open",
+      "passed": true
+    },
+    {
+      "name": "native-os-file-rejected-as-project",
+      "passed": true
+    },
+    {
+      "name": "native-os-multiple-project-folders-rejected",
+      "passed": true
+    },
+    {
+      "name": "native-os-folder-drop",
+      "passed": true
+    },
+    {
+      "name": "project-created-through-ui",
+      "passed": true,
+      "title": "한글 project & space"
+    },
+    {
+      "name": "bundled-chat-webview-loaded",
+      "passed": true
+    },
+    {
+      "name": "official-cli-streaming-through-ui",
+      "passed": true
+    },
+    {
+      "name": "native-chat-drop",
+      "passed": true,
+      "path": "D:\\a\\_temp\\swttch-native-flow-68V3wL\\한글 project & space\\한글 attachment & space.txt"
+    },
+    {
+      "name": "native-chat-drop",
+      "passed": true,
+      "path": "D:\\a\\_temp\\swttch-native-flow-68V3wL\\한글 project & space"
+    },
+    {
+      "name": "native-chat-drop",
+      "passed": true,
+      "path": "D:\\a\\_temp\\swttch-native-flow-68V3wL\\한글 project & space\\native-image.png"
+    },
+    {
+      "name": "official-cli-file-tool",
+      "passed": true
+    },
+    {
+      "name": "native-pty-input-output",
+      "passed": true
+    },
+    {
+      "name": "nested-workspace-splits",
+      "passed": true
+    },
+    {
+      "name": "native-os-folder-picker",
+      "passed": true
+    },
+    {
+      "name": "native-settings-save",
+      "passed": true
+    },
+    {
+      "name": "native-single-instance",
+      "passed": true
+    },
+    {
+      "name": "native-quit-cancel",
+      "passed": true
+    },
+    {
+      "name": "native-quit-stops-owned-backend",
+      "passed": true
+    },
+    {
+      "name": "native-restart-restores-live-terminal-and-chat",
+      "passed": true
+    },
+    {
+      "name": "native-restart-restores-account-settings-projects",
+      "passed": true
+    },
+    {
+      "name": "native-reuses-separate-backend",
+      "passed": true
+    },
+    {
+      "name": "native-quit-retains-separate-backend",
+      "passed": true
+    }
+  ],
+  "run": "https://github.com/Swttch/swttch-desktop/actions/runs/48108313381",
+  "installerRun": "https://github.com/Swttch/swttch-desktop/actions/runs/48102701837",
+  "harnessCommit": "306a16501e97843c9edefc4e05c1ef6123d690b4",
+  "installerSourceCommit": "bf89dbc45283b7b2ac819ffeb9a3090ad9bd4a06",
+  "externalServices": "Local deterministic member API and Anthropic-compatible model fixtures",
+  "cliVersion": "2.1.337",
+  "nativeDropProtocol": "Windows OLE IDataObject FileDrop via a real WinForms drag source; original callback paths asserted",
+  "imageModelRequests": [
+    {
+      "mediaType": "image/png",
+      "bytes": 68,
+      "sha256": "7ac2abfce2be8b46dd9826d597d94edeefc1570b4a992622721b90a1850e3ee9"
+    },
+    {
+      "mediaType": "image/png",
+      "bytes": 68,
+      "sha256": "7ac2abfce2be8b46dd9826d597d94edeefc1570b4a992622721b90a1850e3ee9"
+    },
+    {
+      "mediaType": "image/png",
+      "bytes": 68,
+      "sha256": "7ac2abfce2be8b46dd9826d597d94edeefc1570b4a992622721b90a1850e3ee9"
+    }
+  ],
+  "complete": true,
+  "installer": {
+    "filename": "Swttch_0.1.3_x64-setup.exe",
+    "sha256": "44129b66f06e9b09f56114fe6730ea04463b669fc0dab81a1a4dae39c3d402ab",
+    "bytes": 39031166
+  }
+}

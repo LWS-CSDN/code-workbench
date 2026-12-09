@@ -1,0 +1,2 @@
+# Keep byte-based migration evidence and generated source stable across operating systems.
+* text=auto eol=lf

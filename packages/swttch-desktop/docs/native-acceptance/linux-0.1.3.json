@@ -1,0 +1,137 @@
+{
+  "platform": "linux",
+  "release": "candidate-0.1.3-final",
+  "steps": [
+    {
+      "name": "installed-native-renderer",
+      "passed": true
+    },
+    {
+      "name": "email-login-through-ui",
+      "passed": true
+    },
+    {
+      "name": "project-dialog-open",
+      "passed": true
+    },
+    {
+      "name": "native-os-file-rejected-as-project",
+      "passed": true
+    },
+    {
+      "name": "native-os-multiple-project-folders-rejected",
+      "passed": true
+    },
+    {
+      "name": "native-os-folder-drop",
+      "passed": true
+    },
+    {
+      "name": "project-created-through-ui",
+      "passed": true,
+      "title": "한글 project & space"
+    },
+    {
+      "name": "bundled-chat-webview-loaded",
+      "passed": true
+    },
+    {
+      "name": "official-cli-streaming-through-ui",
+      "passed": true
+    },
+    {
+      "name": "native-chat-drop",
+      "passed": true,
+      "path": "/home/runner/work/_temp/swttch-native-flow-OvRsY9/한글 project & space/한글 attachment & space.txt"
+    },
+    {
+      "name": "native-chat-drop",
+      "passed": true,
+      "path": "/home/runner/work/_temp/swttch-native-flow-OvRsY9/한글 project & space"
+    },
+    {
+      "name": "native-chat-drop",
+      "passed": true,
+      "path": "/home/runner/work/_temp/swttch-native-flow-OvRsY9/한글 project & space/native-image.png"
+    },
+    {
+      "name": "official-cli-file-tool",
+      "passed": true
+    },
+    {
+      "name": "native-pty-input-output",
+      "passed": true
+    },
+    {
+      "name": "nested-workspace-splits",
+      "passed": true
+    },
+    {
+      "name": "native-os-folder-picker",
+      "passed": true
+    },
+    {
+      "name": "native-settings-save",
+      "passed": true
+    },
+    {
+      "name": "native-single-instance",
+      "passed": true
+    },
+    {
+      "name": "native-quit-cancel",
+      "passed": true
+    },
+    {
+      "name": "native-quit-stops-owned-backend",
+      "passed": true
+    },
+    {
+      "name": "native-restart-restores-live-terminal-and-chat",
+      "passed": true
+    },
+    {
+      "name": "native-restart-restores-account-settings-projects",
+      "passed": true
+    },
+    {
+      "name": "native-reuses-separate-backend",
+      "passed": true
+    },
+    {
+      "name": "native-quit-retains-separate-backend",
+      "passed": true
+    }
+  ],
+  "run": "https://github.com/Swttch/swttch-desktop/actions/runs/48111827416",
+  "installerRun": "https://github.com/Swttch/swttch-desktop/actions/runs/48107331826",
+  "harnessCommit": "51b77d140ec9421a8a1efbf118ecaa9c74ec9d65",
+  "installerSourceCommit": "bf71ebfa4e4cc91401455ec0153bfcc808da22ff",
+  "productSourceCommit": "bf89dbc45283b7b2ac819ffeb9a3090ad9bd4a06",
+  "externalServices": "Local deterministic member API and Anthropic-compatible model fixtures",
+  "cliVersion": "2.1.337",
+  "nativeDropProtocol": "GTK text/uri-list over Xdnd with original callback paths asserted; not a DOM-synthesized source",
+  "imageModelRequests": [
+    {
+      "mediaType": "image/png",
+      "bytes": 68,
+      "sha256": "7ac2abfce2be8b46dd9826d597d94edeefc1570b4a992622721b90a1850e3ee9"
+    },
+    {
+      "mediaType": "image/png",
+      "bytes": 68,
+      "sha256": "7ac2abfce2be8b46dd9826d597d94edeefc1570b4a992622721b90a1850e3ee9"
+    },
+    {
+      "mediaType": "image/png",
+      "bytes": 68,
+      "sha256": "7ac2abfce2be8b46dd9826d597d94edeefc1570b4a992622721b90a1850e3ee9"
+    }
+  ],
+  "installer": {
+    "filename": "Swttch_0.1.3_amd64.deb",
+    "sha256": "339726291da80080d77e81b2794a2beb25845d39868f15368a6682a704d03e83",
+    "bytes": 75013026
+  },
+  "complete": true
+}

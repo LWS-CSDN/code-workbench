@@ -1,0 +1,243 @@
+name: Native release verification
+on:
+  push:
+    branches: [feat/tauri-port]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to verify
+        type: choice
+        default: all
+        options: [all, windows, linux, macos]
+      macos_runner:
+        description: Disposable macOS runner image (alternate pool for capacity delays)
+        type: choice
+        default: macos-15
+        options: [macos-15, macos-26]
+      artifact_run:
+        description: Existing successful run whose installer should be tested without rebuilding
+        type: string
+        default: ''
+      ui_release:
+        description: Public release tag for isolated native UI acceptance
+        type: string
+        default: ''
+concurrency:
+  group: ${{ inputs.ui_release != '' && 'ui' || inputs.artifact_run != '' && 'installed' || 'native' }}-${{ github.ref }}-${{ inputs.platform || 'all' }}-${{ inputs.macos_runner || 'default' }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    if: inputs.artifact_run == '' && inputs.ui_release == ''
+    name: ${{ matrix.os }} native tests and package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform == 'windows' && '["windows-2022"]' || inputs.platform == 'linux' && '["ubuntu-24.04"]' || inputs.platform == 'macos' && format('["{0}"]', inputs.macos_runner || 'macos-15') || '["ubuntu-24.04","windows-2022","macos-15"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: source/packages/swttch-desktop
+    env:
+      CARGO_BUILD_JOBS: 2
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      DISABLE_AUTOUPDATER: 1
+      SWTTCH_PLUGIN_AUTO_UPDATE: 0
+      MACOSX_DEPLOYMENT_TARGET: '13.5'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Swttch/swttch
+          ref: d928918ee5bde12e7bdd7e0e84b03e62d961f17a
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: source/packages/swttch-desktop
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.3.0'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a
+        with:
+          workspaces: source/packages/swttch-desktop/src-tauri -> target
+          cache-on-failure: true
+          key: native-verified-v2
+      - name: Linux system dependencies
+        timeout-minutes: 8
+        if: runner.os == 'Linux'
+        run: |
+          # The regional EC2 mirror can stall for minutes per archive on hosted runners.
+          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+            echo https://archive.ubuntu.com/ubuntu | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+          fi
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dpkg::Use-Pty=0 update && sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dpkg::Use-Pty=0 install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev xvfb dbus-x11 at-spi2-core
+      - name: Install pinned package manager and dependencies
+        run: |
+          corepack enable
+          bash ../../scripts/build.sh be-install
+          bash ../../scripts/build.sh wv-install
+          bash ./scripts/build.sh install --frozen-lockfile
+      - name: Build external runtime
+        run: bash ./scripts/build.sh runtime-build
+      - name: Reference behavior tests
+        run: bash ./scripts/build.sh test
+      - name: Build Rust contract host
+        timeout-minutes: 20
+        run: bash ./scripts/build.sh host-build
+      - name: Rust startup smoke
+        run: bash ./scripts/build.sh host-smoke
+      - name: Shared Node and Rust contracts
+        timeout-minutes: 5
+        run: bash ./scripts/build.sh host-test-focused --test-reporter=tap --test-timeout=30000 test/contracts/*.test.cjs
+      - name: Rust unit tests
+        run: bash ./scripts/build.sh host-unit-test
+      - name: Production native bundle
+        run: bash ./scripts/build.sh tauri-bundle --release
+      - name: Package release and checksums
+        id: package
+        run: bash ./scripts/build.sh release-package
+      - name: Installed Linux native startup
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a bash ./scripts/build.sh installed-smoke
+      - name: Installed Windows native startup
+        if: runner.os == 'Windows'
+        run: bash ./scripts/build.sh installed-smoke
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.package.outcome == 'success'
+        with:
+          name: swttch-${{ runner.os }}-${{ runner.arch }}
+          path: source/packages/swttch-desktop/artifacts/release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  installed:
+    if: inputs.artifact_run != '' && inputs.ui_release == ''
+    name: Verify published build installer
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform == 'windows' && '["windows-2022"]' || inputs.platform == 'linux' && '["ubuntu-24.04"]' || inputs.platform == 'macos' && format('["{0}"]', inputs.macos_runner || 'macos-15') || '["ubuntu-24.04","windows-2022"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.3.0'
+      - name: Download exact CI installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_RUN: ${{ inputs.artifact_run }}
+          ARTIFACT_NAME: swttch-${{ runner.os }}-${{ runner.arch }}
+        run: gh run download "$ARTIFACT_RUN" -R Swttch/swttch-desktop -n "$ARTIFACT_NAME" -D artifacts/release
+      - name: Install virtual display
+        timeout-minutes: 8
+        if: runner.os == 'Linux'
+        run: |
+          # The regional EC2 mirror can stall for minutes per archive on hosted runners.
+          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+            echo https://archive.ubuntu.com/ubuntu | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+          fi
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dpkg::Use-Pty=0 update && sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dpkg::Use-Pty=0 install -y xvfb dbus-x11 at-spi2-core
+      - name: Installed Linux native startup
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a bash ./scripts/build.sh installed-smoke
+      - name: Installed Windows native startup
+        if: runner.os == 'Windows'
+        run: bash ./scripts/build.sh installed-smoke
+      - name: Installed macOS native startup
+        if: runner.os == 'macOS'
+        run: |
+          bash ./scripts/build.sh native-ui-guards
+          bash ./scripts/build.sh installed-smoke
+
+  ui:
+    if: inputs.ui_release != ''
+    name: Native UI acceptance
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform == 'windows' && '["windows-2022"]' || inputs.platform == 'linux' && '["ubuntu-24.04"]' || inputs.platform == 'macos' && format('["{0}"]', inputs.macos_runner || 'macos-15') || '["ubuntu-24.04","windows-2022"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      NATIVE_UI_RELEASE: ${{ inputs.ui_release }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.3.0'
+      - name: Download exact installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_RUN: ${{ inputs.artifact_run }}
+          ARTIFACT_NAME: swttch-${{ runner.os }}-${{ runner.arch }}
+        run: |
+          mkdir -p artifacts/native-ui artifacts/native-ui-evidence
+          if [[ "$RUNNER_OS" == Windows ]]; then pattern='*x64-setup.exe'; else pattern='*_amd64.deb'; fi
+          if [[ -n "$ARTIFACT_RUN" ]]; then
+            gh run download "$ARTIFACT_RUN" -R Swttch/swttch-desktop -n "$ARTIFACT_NAME" -D artifacts/native-ui
+          else
+            gh release download "$NATIVE_UI_RELEASE" -R Swttch/swttch-desktop -p "$pattern" -D artifacts/native-ui
+          fi
+      - name: Linux virtual desktop and native WebDriver
+        timeout-minutes: 8
+        if: runner.os == 'Linux'
+        run: |
+          # The regional EC2 mirror can stall for minutes per archive on hosted runners.
+          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+            echo https://archive.ubuntu.com/ubuntu | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+          fi
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dpkg::Use-Pty=0 update && sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Dpkg::Use-Pty=0 install -y xvfb dbus-x11 at-spi2-core openbox webkit2gtk-driver xdotool xclip python3-gi python3-pyatspi gir1.2-gtk-3.0
+      - name: Matching Windows WebView driver
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $runtime = Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application/*/msedgewebview2.exe" | Sort-Object { [version]$_.VersionInfo.FileVersion } -Descending | Select-Object -First 1
+          if (!$runtime) { throw 'Installed WebView2 runtime not found' }
+          $version = $runtime.VersionInfo.FileVersion
+          New-Item -ItemType Directory -Force artifacts/webdriver | Out-Null
+          try { Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile artifacts/webdriver.zip }
+          catch { $major=$version.Split('.')[0]; $version=(Invoke-RestMethod "https://msedgedriver.microsoft.com/LATEST_RELEASE_$($major)_WINDOWS").Trim(); Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile artifacts/webdriver.zip }
+          Expand-Archive artifacts/webdriver.zip artifacts/webdriver -Force
+          Set-Content artifacts/native-ui-evidence/webview-version.txt $runtime.VersionInfo.FileVersion
+      - name: Refuse personal desktop automation
+        run: bash ./scripts/build.sh native-ui-guards
+      - name: Official Claude CLI for deterministic model endpoint
+        if: runner.os != 'macOS'
+        run: bash ./scripts/build.sh native-ui-cli
+      - name: macOS AppKit drop boundary
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p artifacts/release
+          cp artifacts/native-ui/* artifacts/release/
+          bash ./scripts/build.sh installed-smoke
+          bash ./scripts/build.sh native-ui-macos-drop
+      - name: Linux installed native UI
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24" bash -c 'dbus-update-activation-environment DISPLAY XAUTHORITY; openbox > artifacts/native-ui-evidence/openbox.log 2>&1 & bash ./scripts/build.sh native-ui'
+      - name: Windows installed native UI
+        if: runner.os == 'Windows'
+        run: bash ./scripts/build.sh native-ui
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-ui-${{ runner.os }}
+          path: artifacts/native-ui-evidence/*
+          retention-days: 14

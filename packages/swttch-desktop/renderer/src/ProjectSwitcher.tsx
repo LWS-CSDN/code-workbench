@@ -1,0 +1,15 @@
+import { t, useShellTranslation } from './i18n';
+import { useRef, useState } from 'react';
+import type { Project } from './desktop';
+import { Dropdown } from './Dropdown';
+import { Tooltip } from './Tooltip';
+import { projectBadgeStyle, projectInitials } from './projects/projectBadge';
+
+const nameOf = (project: Project) => project.alias || project.path.split(project.path.startsWith('/') ? '/' : /[\\/]/).filter(Boolean).pop() || project.path;
+export function ProjectSwitcher({ projects, selected, disabled, onSelect }: { projects: Project[]; selected?: Project; disabled: boolean; onSelect: (id: number) => void }) { useShellTranslation();
+  const close = useRef<(() => void) | null>(null);
+  const [search, setSearch] = useState('');
+  const filtered = projects.filter(project => nameOf(project).toLowerCase().includes(search.trim().toLowerCase()));
+  const content = <section id="project-switcher" aria-label={t("Project switcher")} className="w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-divider bg-navigation p-2 text-sm text-foreground"><input type="search" aria-label={t("Search projects to switch")} placeholder={t("Search projects")} className="field mb-2" value={search} onChange={event => setSearch(event.target.value)} /><div className="max-h-[45dvh] overflow-y-auto">{filtered.map(project => <button key={project.id} type="button" aria-current={selected?.id === project.id ? 'true' : undefined} className="flex w-full items-center gap-2 rounded px-2 py-2 text-start hover:bg-selected" onClick={() => { close.current?.(); onSelect(project.id); }}><span className="min-w-0 flex-1 truncate">{nameOf(project)}</span>{selected?.id === project.id && <svg aria-label={t("Current project")} className="size-4 shrink-0 fill-none stroke-current" viewBox="0 0 24 24" strokeWidth="1.6"><path d="m4.5 12.75 6 6 9-13.5" /></svg>}</button>)}{filtered.length === 0 && <p className="px-2 py-3 text-xs text-muted">{projects.length ? t("No matching projects.") : t("No registered projects.")}</p>}</div></section>;
+  return <Dropdown content={content} closeRef={close} onOpen={() => setSearch('')}><Tooltip content={selected ? nameOf(selected) : t("Select project")} placement="bottom-start"><button type="button" aria-label={t("Switch project")} aria-controls="project-switcher" aria-expanded="false" disabled={disabled} className="flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-start hover:bg-selected">{selected ? <span aria-hidden="true" style={projectBadgeStyle(selected.path)} className="flex size-5 shrink-0 items-center justify-center rounded text-[9px] font-semibold">{projectInitials(nameOf(selected))}</span> : <svg aria-hidden="true" className="size-5 shrink-0 fill-none stroke-current text-muted" viewBox="0 0 24 24" strokeWidth="1.6"><path d="M3 7V5h6l2 2h10v13H3z" /></svg>}<span className="min-w-0 flex-1 truncate text-[13px] font-medium">{selected ? nameOf(selected) : t("Select project")}</span><svg aria-hidden="true" className="size-3 shrink-0 fill-none stroke-current text-muted" viewBox="0 0 24 24" strokeWidth="1.6"><path d="m6 9 6 6 6-6" /></svg></button></Tooltip></Dropdown>;
+}

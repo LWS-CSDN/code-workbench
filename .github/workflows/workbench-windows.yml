@@ -1,0 +1,50 @@
+name: Windows adaptation build
+on:
+  push:
+    branches: [feat/swttch-windows-agpl]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/swttch-desktop
+    env:
+      CARGO_BUILD_JOBS: 2
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      DISABLE_AUTOUPDATER: 1
+      SWTTCH_PLUGIN_AUTO_UPDATE: 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.3.0'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - name: Dependencies and upstream runtime
+        run: |
+          corepack enable
+          bash ../../scripts/build.sh be-install
+          bash ../../scripts/build.sh wv-install
+          bash ./scripts/build.sh install --frozen-lockfile
+          bash ./scripts/build.sh runtime-build
+      - name: Desktop renderer and Rust tests
+        run: |
+          bash ./scripts/build.sh test
+          bash ./scripts/build.sh host-unit-test
+      - name: Build Windows NSIS installer without launching it
+        run: |
+          bash ./scripts/build.sh tauri-bundle --release
+          bash ./scripts/build.sh release-package
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-x64-development
+          path: packages/swttch-desktop/artifacts/release/*
+          if-no-files-found: error

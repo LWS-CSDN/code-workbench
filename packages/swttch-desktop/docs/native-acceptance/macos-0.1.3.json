@@ -1,0 +1,88 @@
+{
+  "complete": true,
+  "steps": [
+    {
+      "name": "native-appkit-drop",
+      "path": "/private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/swttch-macos-drop-JgMoLr/한글 project & space",
+      "passed": true
+    },
+    {
+      "name": "native-appkit-drop",
+      "path": "/private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/swttch-macos-drop-JgMoLr/한글 project & space/한글 attachment & space.txt",
+      "passed": true
+    },
+    {
+      "name": "native-appkit-drop",
+      "path": "/private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/swttch-macos-drop-JgMoLr/한글 project & space/native-image.png",
+      "passed": true
+    }
+  ],
+  "boundary": "Exact shipped macOS Tauri executable and bridge; local fixture document, not the complete React workflow",
+  "platform": "darwin",
+  "run": "https://github.com/Swttch/swttch-desktop/actions/runs/48114975242",
+  "additionalStartupRun": "https://github.com/Swttch/swttch-desktop/actions/runs/48112829110",
+  "installerRun": "https://github.com/Swttch/swttch-desktop/actions/runs/48102701837",
+  "harnessCommit": "9bbd47995d9a298c9d7053cdad11b724620b248f",
+  "installerSourceCommit": "bf89dbc45283b7b2ac819ffeb9a3090ad9bd4a06",
+  "nativeDropProtocol": "Actual AppKit NSDraggingSession with file URLs and CGEvent mouse movement; original OS pasteboard spelling preserved, including Unicode decomposition",
+  "image": {
+    "sha256": "7ac2abfce2be8b46dd9826d597d94edeefc1570b4a992622721b90a1850e3ee9",
+    "bytes": 68,
+    "mime": "image/png"
+  },
+  "installer": {
+    "filename": "Swttch_0.1.3_aarch64.zip",
+    "bytes": 60962480,
+    "sha256": "6c326a5c2ad94629fa0f61c40d6a5b39e8e0a031ea9377ea35d009f4dc853553"
+  },
+  "observedNativeCallbacks": [
+    {
+      "kind": "native",
+      "entries": [
+        {
+          "path": "/private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/swttch-macos-drop-JgMoLr/한글 project & space",
+          "type": "folder"
+        }
+      ],
+      "position": {
+        "x": 512,
+        "y": 340
+      },
+      "hit": "IFRAME",
+      "bridge": "function"
+    },
+    {
+      "kind": "native",
+      "entries": [
+        {
+          "path": "/private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/swttch-macos-drop-JgMoLr/한글 project & space/한글 attachment & space.txt",
+          "type": "file"
+        }
+      ],
+      "position": {
+        "x": 512,
+        "y": 340
+      },
+      "hit": "IFRAME",
+      "bridge": "function"
+    },
+    {
+      "kind": "native",
+      "entries": [
+        {
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=",
+          "mime": "image/png",
+          "name": "native-image.png",
+          "path": "/private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/swttch-macos-drop-JgMoLr/한글 project & space/native-image.png",
+          "type": "file"
+        }
+      ],
+      "position": {
+        "x": 512,
+        "y": 340
+      },
+      "hit": "IFRAME",
+      "bridge": "function"
+    }
+  ]
+}

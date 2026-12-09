@@ -1,0 +1,32 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+test('Desktop tunnel controls target only the real chat port, preserve original status and finish from backend events',async()=>{
+ const {createTunnelControls}=require('../src/tunnel-controls.cjs');
+ const calls=[];let enabled=false;
+ const controls=createTunnelControls(async(type,payload)=>{
+  calls.push({type,payload});
+  if(type==='GET_TUNNEL_STATUS')return {status:'ok',tunnel:{enabled,url:enabled?'https://fixture.example':null,future:'preserved'},sleepGuard:{enabled:false}};
+  if(type==='GET_TUNNEL_PREREQS')return {status:'ok',cloudflaredAvailable:true};
+  if(type==='TUNNEL_STOP')enabled=false;
+  if(type==='ISSUE_TUNNEL_PAIRING')return {status:'ok',pairUrl:'https://fixture.example/?pair=one-use'};
+  return {status:'ok'};
+ },()=>19837);
+ await controls.update(true);
+ assert.deepEqual(calls.find(c=>c.type==='TUNNEL_START').payload,{port:19837});
+ assert.equal((await controls.read()).operation,'connecting');
+ controls.event('TUNNEL_STATUS',{enabled:false,error:'connection failed',errorCode:'network'});
+ assert.equal((await controls.read()).event.error,'connection failed');
+ assert.equal((await controls.read()).operation,null);
+ await controls.update(true);enabled=true;
+ controls.event('TUNNEL_STATUS',{enabled:true,url:'https://fixture.example'});
+ assert.equal((await controls.read()).tunnel.future,'preserved');
+ assert.equal((await controls.read()).operation,null);
+ assert.match((await controls.pair()).pairUrl,/pair=one-use/);
+ await controls.sleep(true);await controls.sleep(false);await controls.update(false);
+ assert.equal((await controls.read()).tunnel.enabled,false);
+ assert.deepEqual(calls.filter(c=>c.type.startsWith('SLEEP_GUARD')).map(c=>c.type),['SLEEP_GUARD_ENABLE','SLEEP_GUARD_DISABLE']);
+ await controls.install();assert.equal((await controls.read()).operation,'installing');
+ controls.event('CLOUDFLARED_INSTALL_STATUS',{status:'failed',error:'install failed'});
+ assert.equal((await controls.read()).event.error,'install failed');
+ assert.equal((await controls.read()).operation,null);
+});
