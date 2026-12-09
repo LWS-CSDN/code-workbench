@@ -1,0 +1,44 @@
+name: Isolated MSI diagnostics
+on:
+  push:
+    branches: [diag/msi-0.4.6]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [fresh, upgrade, maintenance]
+        destination: [default, secondary]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download published installers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($v in '0.4.5','0.4.6') {
+            $name = "Code-Workbench-$v-x64.msi"
+            gh release download "v$v" --repo $env:GITHUB_REPOSITORY --pattern $name --dir $env:RUNNER_TEMP
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $assets = gh release view "v$v" --repo $env:GITHUB_REPOSITORY --json assets | ConvertFrom-Json
+            $digest = ($assets.assets | Where-Object name -eq $name).digest
+            $actual = (Get-FileHash (Join-Path $env:RUNNER_TEMP $name)).Hash.ToLowerInvariant()
+            if ($digest -ne "sha256:$actual") { throw "Digest mismatch for $name" }
+          }
+      - name: Run silent installation scenarios
+        shell: pwsh
+        run: |
+          ./build/diagnose-msi-isolated.ps1 -CurrentMsi "$env:RUNNER_TEMP/Code-Workbench-0.4.6-x64.msi" -PreviousMsi "$env:RUNNER_TEMP/Code-Workbench-0.4.5-x64.msi" -Scenario '${{ matrix.scenario }}' -Destination '${{ matrix.destination }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: msi-${{ matrix.scenario }}-${{ matrix.destination }}
+          path: ${{ runner.temp }}/msi-diagnostics-*/*.log
+          retention-days: 3
+          if-no-files-found: warn
