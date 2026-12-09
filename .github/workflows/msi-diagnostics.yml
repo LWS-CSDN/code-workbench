@@ -11,8 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [fresh, upgrade, maintenance]
-        destination: [default, secondary]
+        mode: [control, rollback-acl, original-file-acl]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,11 +33,11 @@ jobs:
       - name: Run silent installation scenarios
         shell: pwsh
         run: |
-          ./build/diagnose-msi-isolated.ps1 -CurrentMsi "$env:RUNNER_TEMP/Code-Workbench-0.4.6-x64.msi" -PreviousMsi "$env:RUNNER_TEMP/Code-Workbench-0.4.5-x64.msi" -Scenario '${{ matrix.scenario }}' -Destination '${{ matrix.destination }}'
+          ./build/trace-msi-1926.ps1 -Mode '${{ matrix.mode }}'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: msi-${{ matrix.scenario }}-${{ matrix.destination }}
-          path: ${{ runner.temp }}/msi-diagnostics-*/*.log
+          name: msi-1926-${{ matrix.mode }}
+          path: ${{ runner.temp }}/probe-1926/*.log
           retention-days: 3
           if-no-files-found: warn
