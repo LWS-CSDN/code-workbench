@@ -1,5 +1,40 @@
 [
   {
+    "key": "inlineVisuals",
+    "section": "conversation",
+    "copy": "appearance.inlineVisuals",
+    "kind": "switch",
+    "default": true
+  },
+  {
+    "key": "rotateModelShortcut",
+    "section": "composer",
+    "copy": "cli.model.rotateModel",
+    "kind": "select",
+    "default": null,
+    "options": [
+      [
+        "default",
+        "audit.default"
+      ],
+      [
+        "custom",
+        "general.composer.custom"
+      ],
+      [
+        "off",
+        "cli.model.rotateModel.off"
+      ]
+    ]
+  },
+  {
+    "key": "rotateModelShortcutCustom",
+    "section": "composer",
+    "copy": "cli.model.rotateModel",
+    "kind": "shortcut",
+    "default": null
+  },
+  {
     "key": "hideToolCalls",
     "section": "conversation",
     "copy": "appearance.hideToolCalls",

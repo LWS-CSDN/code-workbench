@@ -16,6 +16,7 @@ export function useChatSetting(key:string){
  if(key==='composerNewlineShortcut')value=resolveComposerShortcuts(query.data?.settings||{}).newline;
  if(key==='composerSendShortcutCustom'&&resolveComposerShortcuts(query.data?.settings||{}).send!=='custom')return {...spec,value,hidden:true,save:mutation.mutateAsync,pending:mutation.isPending||query.isPending,error:mutation.error?.message||query.error?.message};
  if(key==='composerNewlineShortcutCustom'&&resolveComposerShortcuts(query.data?.settings||{}).newline!=='custom')return {...spec,value,hidden:true,save:mutation.mutateAsync,pending:mutation.isPending||query.isPending,error:mutation.error?.message||query.error?.message};
- const hidden=(['chatLatestPages','chatHistoryPages'].includes(key)&&query.data?.settings.chatWindowing===false)||key.startsWith('openFilesWithCustom.')&&query.data?.settings.openFilesWith!=='$custom';
+ if(key==='rotateModelShortcut' && value!=='custom' && value!=='off')value='default';
+ const hidden=(key==='rotateModelShortcutCustom' && query.data?.settings.rotateModelShortcut!=='custom') || (['chatLatestPages','chatHistoryPages'].includes(key)&&query.data?.settings.chatWindowing===false)||key.startsWith('openFilesWithCustom.')&&query.data?.settings.openFilesWith!=='$custom';
  return {...spec,value,hidden,save:mutation.mutateAsync,pending:mutation.isPending||query.isPending,error:mutation.error?.message||query.error?.message};
 }

@@ -28,7 +28,7 @@ export function ChatSettingControl({field}:{field:Field}){
  const descriptionCopy=t(descriptionKey,{...(field.min===undefined?{}:{min:field.min}),...(field.max===undefined?{}:{max:field.max})});
  const description=descriptionCopy===descriptionKey?undefined:descriptionCopy;
  const save=async(value:SettingValue)=>{setLocalError('');try{await field.save(value);}catch(error){setLocalError(error instanceof Error?error.message:copy.settingsUnavailable);}};
- let options=(field.options||[]).map(([value,label])=>({value,label:t(label)}));
+ let options=(field.options||[]).map(([value,label])=>({value,label:field.key==='rotateModelShortcut' && value==='default' ? (/Mac/.test(navigator.platform) ? '⌘ ⇧ .' : 'Ctrl + Shift + .') : t(label)}));
  if(usesCatalog){
   options=[{value:'',label:field.kind==='sound'?t('general.notifications.sound.off'):t('cli.openFilesWith.systemDefault')}];
   if(field.kind==='sound')options.push(...(catalog.data?.sounds||[]).map(s=>({value:s.id,label:s.label})));
@@ -56,7 +56,7 @@ export function ChatSettingControl({field}:{field:Field}){
     {field.kind==='switch'?<SettingsSwitch label={title} checked={field.value===true} disabled={field.pending||field.deferredPaid} onChange={v=>void save(v)}/>:
      field.kind==='checklist'?<div className="flex max-w-80 flex-wrap justify-end gap-3">{options.map(option=><label key={option.value} className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={Array.isArray(field.value)&&field.value.includes(option.value)} disabled={field.pending} onChange={event=>{const current=Array.isArray(field.value)?field.value:[];void save(event.target.checked?[...current,option.value]:current.filter(value=>value!==option.value));}}/>{option.label}</label>)}</div>:
      field.kind==='select'||field.kind==='read-language'||field.kind==='read-voice'||usesCatalog?<><SettingsSelect label={title} value={selected} options={options} disabled={field.pending||(usesCatalog&&!catalog.data)} onChange={v=>{setLocalError('');void field.save(v||null).then(()=>{if(field.kind==='sound'&&v)preview.mutate(v);}).catch(error=>setLocalError(error.message));}}/>{field.kind==='terminal'&&<DraftInput title={title} value={field.value} pending={field.pending} onSave={save}/>}</>:
-     field.kind==='shortcut'?<ShortcutRecorder title={title} value={selected} voice={field.key.startsWith('voice.')} pending={field.pending} onSave={save}/>:
+     field.kind==='shortcut'?<ShortcutRecorder title={title} value={selected} requiresModifier={field.key.startsWith('voice.') || field.key==='rotateModelShortcutCustom'} pending={field.pending} onSave={save}/>:
      <DraftInput title={title} value={field.value} pending={field.pending} min={field.min} max={field.max} step={field.step} placeholder={field.key==='voice.readAloudSpeed'?String(account.data?.speed??1):field.nullable?t('audit.default'):undefined} nullable={field.nullable} numeric={field.kind==='number'} onSave={save}/>
     }
     {usesCatalog&&catalog.error&&<button type="button" className="settings-select" onClick={()=>void catalog.refetch()}>{copy.retry}</button>}
@@ -74,13 +74,13 @@ function DraftInput({title,value,pending,numeric=false,min,max,step,nullable=fal
   <button type="submit" aria-label={`${title}: ${copy.saveSetting}`} disabled={pending||draft===String(value??'')} className="settings-select">{copy.saveSetting}</button>
  </form>;
 }
-function ShortcutRecorder({title,value,voice,pending,onSave}:{title:string;value:string;voice:boolean;pending:boolean;onSave:(v:SettingValue)=>Promise<void>}){
+function ShortcutRecorder({title,value,requiresModifier,pending,onSave}:{title:string;value:string;requiresModifier:boolean;pending:boolean;onSave:(v:SettingValue)=>Promise<void>}){
  const t=useChatCopy();const [recording,setRecording]=useState(false);const [error,setError]=useState('');
  return <><button type="button" aria-label={title} aria-pressed={recording} disabled={pending} className="settings-select" onClick={()=>{setRecording(true);setError('');}} onBlur={()=>setRecording(false)} onKeyDown={e=>{
   if(!recording)return;e.preventDefault();e.stopPropagation();
   if(e.key==='Escape'){setRecording(false);return;}
   if(['Control','Alt','Shift','Meta'].includes(e.key))return;
-  if(voice&&!e.ctrlKey&&!e.altKey&&!e.metaKey){setError(t('general.shortcutInput.needsModifier'));return;}
+  if(requiresModifier&&!e.ctrlKey&&!e.altKey&&!e.metaKey){setError(t('general.shortcutInput.needsModifier'));return;}
   const shortcut=formatShortcut({ctrl:e.ctrlKey,alt:e.altKey,meta:e.metaKey,shift:e.shiftKey,key:e.key});
   setRecording(false);void onSave(shortcut);
  }}>{recording?t('general.shortcutInput.recording'):value||t('general.shortcutInput.unset')}</button>{error&&<p role="alert" className="text-sm text-red-400">{error}</p>}</>;
