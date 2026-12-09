@@ -1,0 +1,53 @@
+name: Windows MSI 0.4.7 rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_tag:
+        description: Release tag in this repository containing Code-Workbench-0.4.7-x64.msi (draft releases supported)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [failure, cancel]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch the official baseline and selected candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_TAG: ${{ inputs.candidate_tag }}
+        run: |
+          if ('${{ runner.environment }}' -ne 'github-hosted') { throw 'Disposable GitHub-hosted runner required' }
+          if ($env:CANDIDATE_TAG -notmatch '^[A-Za-z0-9][A-Za-z0-9._/-]*$') { throw 'Invalid candidate tag' }
+          foreach ($item in @(@('v0.4.6','0.4.6','LWS-CSDN/code-workbench'),@($env:CANDIDATE_TAG,'0.4.7',$env:GITHUB_REPOSITORY))) {
+            $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP $item[1])
+            gh release download $item[0] --repo $item[2] --pattern "Code-Workbench-$($item[1])-x64.msi" --dir $dir.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Download failed for $($item[0])" }
+          }
+      - name: Verify upgrade rollback and client exit
+        if: runner.environment == 'github-hosted'
+        shell: pwsh
+        env:
+          CW_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          ./test/hosted-msi-rollback.ps1 -Mode '${{ matrix.mode }}' -Previous "$env:RUNNER_TEMP/0.4.6/Code-Workbench-0.4.6-x64.msi" -Candidate "$env:RUNNER_TEMP/0.4.7/Code-Workbench-0.4.7-x64.msi" -Evidence "$env:RUNNER_TEMP/rollback-evidence"
+      - name: Preserve MSI logs and payload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msi-rollback-${{ matrix.mode }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rollback-evidence/
+          if-no-files-found: warn
+          retention-days: 7

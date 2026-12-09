@@ -30,5 +30,9 @@ try {
     $native = Get-Values 'SELECT `FileName` FROM `File` WHERE `FileName` = ''claude.exe'''
     if (-not $native) { throw '未找到随包 AI 运行时。' }
     $version = Get-Values 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductVersion'''
-    "MSI $version：已验证目录浏览、启动 EXE 与 AI 运行时文件项。"
+    if ([version]$version -ge [version]'0.4.7') {
+        $logging = Get-Values 'SELECT `Value` FROM `Property` WHERE `Property` = ''MsiLogging'''
+        if ($logging -notlike '*v*') { throw 'MSI 未配置详细安装日志。' }
+    }
+    "MSI $version：包结构检查通过。"
 } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($db) }

@@ -12,7 +12,21 @@ Windows x64 桌面应用，在本地项目中进行只读问答与规划，支�
 
 应用密钥经 Windows 加密保存在本机，对话历史也保存在本机；不要在未获授权的项目中发送秘密或客户数据。MSI 未签名，Windows 可能显示提示。更新版本通过手动安装新版 MSI 交付；卸载可从 Windows 设置中的「已安装的应用」完成。
 
-## 常用操作（0.4.6）
+## 0.4.7 安装诊断
+
+本版 MSI 请求 Windows Installer 将详细日志写入临时目录，无需先打开工作台。系统策略和显式日志选项可能改变日志位置或记录级别。此前观察到的 `1926`（回滚文件权限被拒）及向导无法取消问题尚未确认修复。
+
+安装失败时，在 PowerShell 中运行仓库提供的只读脚本（也可以单独下载此脚本）。不重新运行 MSI，不需管理员权限：
+
+```powershell
+.\tools\Get-WorkbenchInstallReport.ps1
+# 已知日志位置时，包括 0.4.6 只有错误行的日志：
+.\tools\Get-WorkbenchInstallReport.ps1 -LogPath "$env:TEMP\MSI示例.LOG"
+```
+
+默认查找 `%TEMP%` 中最近可识别为 Code Workbench 的 MSI 日志。`LogName` 是文件名；`ExitCode` 是最终客户端退出码；`FirstFailedAction` 是最早记录返回值 3 的动作，而非已证明的根因。`Error1926Count`、`Error1402Count` 是匹配的日志行数。没有最终结果时显示 `Unknown`；`RollbackObserved` 为 `false` 只表示未匹配到回滚执行提示。优先分享摘要，原始详细日志可能包含本机路径和用户名。
+
+## 常用操作
 
 | 操作 | 从哪里使用 |
 | --- | --- |
