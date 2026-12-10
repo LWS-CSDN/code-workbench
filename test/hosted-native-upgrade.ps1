@@ -4,7 +4,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:CW_RUNNER_ENVIRONMENT -ne 'github-ho
 $installer = New-Object -ComObject WindowsInstaller.Installer
 function Get-MsiProperty($db, $name) {
     $view = $db.OpenView(('SELECT `Value` FROM `Property` WHERE `Property` = ''{0}''' -f $name))
-    try { $view.Execute(); $view.Fetch().StringData(1) } finally { $view.Close() }
+    try { [void]$view.Execute(); $view.Fetch().StringData(1) } finally { [void]$view.Close() }
 }
 function Install-Msi($path, $label) {
     $log = Join-Path $env:RUNNER_TEMP "$label.log"
