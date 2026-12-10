@@ -3,7 +3,10 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 revision=f2bc6d1f1ba9008803ef608ff698820fb2838dde
-cache="$root/.native-build"
+# Keep the plugin outside the npm project so TypeScript cannot inherit Workbench's Node globals.
+cache_parent=$(cygpath -u "${RUNNER_TEMP:-${TEMP:-/tmp}}")
+project_key=$(printf '%s' "$root" | git hash-object --stdin)
+cache="$cache_parent/code-workbench-native/${project_key:0:12}"
 source="$cache/$revision"
 desktop="$source/packages/swttch-desktop"
 command=${1:-build}
