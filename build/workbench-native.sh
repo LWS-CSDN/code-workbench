@@ -28,12 +28,13 @@ export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1
 export BUILD_ENV=production
 export DISABLE_AUTOUPDATER=1 SWTTCH_PLUGIN_AUTO_UPDATE=0
-bash "$source/scripts/build.sh" be-install
-bash "$source/scripts/build.sh" wv-install
-bash "$desktop/scripts/build.sh" install --frozen-lockfile
-bash "$desktop/scripts/build.sh" runtime-build
 (
   cd "$desktop"
+  # Corepack reads packageManager from the caller's directory before pnpm handles -C.
+  bash "$source/scripts/build.sh" be-install
+  bash "$source/scripts/build.sh" wv-install
+  bash "$desktop/scripts/build.sh" install --frozen-lockfile
+  bash "$desktop/scripts/build.sh" runtime-build
   pnpm run build
   if [[ "$command" == test ]]; then
     pnpm test
