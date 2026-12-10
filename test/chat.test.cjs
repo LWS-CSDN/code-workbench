@@ -1,18 +1,33 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-test('对话不继承账号令牌或代理地址；仅启用明确允许的只读工具', async () => {
-  const { chatOptions } = require('../dist/chat.js');
-  const abort = new AbortController();
-  const options = chatOptions({ cwd: 'C:\\demo', key: 'secret', resume: 'session', abort, configDir: 'C:\\settings' }, {
-    SYSTEMROOT: 'C:\\Windows', ANTHROPIC_AUTH_TOKEN: 'old', ANTHROPIC_BASE_URL: 'https://example.invalid', CLAUDE_CONFIG_DIR: 'external', NODE_OPTIONS: 'danger',
-  });
-  assert.equal(options.env.ANTHROPIC_API_KEY, 'secret');
-  assert.equal(options.env.SYSTEMROOT, 'C:\\Windows');
-  assert.equal(options.env.ANTHROPIC_AUTH_TOKEN, undefined);
-  assert.equal(options.env.ANTHROPIC_BASE_URL, undefined);
-  assert.equal(options.env.NODE_OPTIONS, undefined);
-  assert.equal(options.env.CLAUDE_CONFIG_DIR, 'C:\\settings');
+const { chatOptions } = require('../dist/chat.js');
+const input = { cwd: __dirname, binary: 'claude.exe', abort: new AbortController() };
+
+test('未选模型时省略 model，显式选择时接受自定义模型 ID', () => {
+  assert.equal(Object.hasOwn(chatOptions(input), 'model'), false);
+  assert.equal(Object.hasOwn(chatOptions({ ...input, model: '' }), 'model'), false);
+  assert.equal(chatOptions({ ...input, model: 'gateway/custom-v2' }).model, 'gateway/custom-v2');
+});
+
+test('对话继承本机登录环境，只加载用户级设置', () => {
+  const options = chatOptions(input);
+  assert.equal(Object.hasOwn(options, 'env'), false);
+  assert.deepEqual(options.settingSources, ['user']);
+  assert.equal(options.pathToClaudeCodeExecutable, input.binary);
+});
+
+test('只读工具钩子允许项目内读取，拒绝越界读取及执行命令', async () => {
+  const { resolve } = require('node:path');
+  const { abort } = input;
+  const options = chatOptions({ ...input, resume: 'session' });
+  const hook = options.hooks.PreToolUse[0].hooks[0];
+  const check = (tool_name, tool_input) => hook({ hook_event_name: 'PreToolUse', tool_name, tool_input });
+  assert.deepEqual(await check('Read', { file_path: __filename }), {});
+  assert.equal((await check('Read', { file_path: resolve(__dirname, '../package.json') })).hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal((await check('Bash', {})).hookSpecificOutput.permissionDecision, 'deny');
+  assert.deepEqual(options.allowedTools, ['Read', 'Glob', 'Grep']);
+  assert.equal(options.permissionMode, 'dontAsk');
   assert.deepEqual(options.tools, ['Read', 'Glob', 'Grep']);
   assert.equal(options.resume, 'session');
   assert.equal(options.abortController, abort);

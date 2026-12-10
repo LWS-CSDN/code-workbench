@@ -1,6 +1,7 @@
 node_modules/
 dist/
 release/
+/.native-build/
 /.idea/
 /.claude/
 /docs/superpowers/

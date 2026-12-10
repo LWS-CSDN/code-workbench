@@ -1,15 +1,15 @@
 import * as electron from 'electron';
 import { attachDesktop } from './desktop-lifecycle.js';
-import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage } from 'electron';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
+import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { net, shell } from 'electron';
 import { checkRelease } from './updates.js';
-import { testConnection } from './connection.js';
+import { resolveLocalCli, readModelCatalog } from './local-runtime.js';
 import { prepareMessage, sdkPrompt, searchFiles, type Attachments } from './attachments.js';
-import { chatOptions, models, type Controls, relayChat, type ToolEvent } from './chat.js';
+import { chatOptions, type Controls, relayChat, type ToolEvent } from './chat.js';
 import { DraftBackupError, DraftStore } from './draft-store.js';
 import { SessionStore, type Session, type Turn, type Workspace } from './session-store.js';
 
@@ -19,7 +19,7 @@ export type RendererWorkspace = Omit<Workspace, 'history'> & {
 };
 export type WorkspaceResult = { workspace: RendererWorkspace; error?: string };
 type TerminalOutcome = { id: string; requestId: number; message: string };
-export type WorkbenchState = { minimizeToTray: boolean; drafts: Record<string, string>; draftError: string; version: string; hasKey: boolean; workspace: RendererWorkspace; storageError?: string; busyId?: string; busyRequestId?: number; outcomes: TerminalOutcome[] };
+export type WorkbenchState = { minimizeToTray: boolean; drafts: Record<string, string>; draftError: string; version: string; runtimeAvailable: boolean; workspace: RendererWorkspace; storageError?: string; busyId?: string; busyRequestId?: number; outcomes: TerminalOutcome[] };
 export type SendRequest = Controls & Attachments & { id: string; text: string };
 export type SendResult = WorkspaceResult & { id?: string; committed: boolean };
 export type WorkbenchEvent = { id: string } & ({ kind: 'text'; text: string } | ToolEvent);
@@ -37,7 +37,7 @@ function localId(value: unknown): value is string {
 function sendRequest(value: unknown): value is SendRequest {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     && Object.keys(value).every(key => ['id', 'text', 'model', 'mode', 'refs', 'images'].includes(key))
-    && (!('model' in value) || models.some(model => model === value.model))
+    && (!('model' in value) || (localId(value.model) && value.model.length <= 512 && !/[\x00-\x1f]/.test(value.model)))
     && (!('mode' in value) || value.mode === 'qa' || value.mode === 'plan')
     && Object.hasOwn(value, 'id') && Object.hasOwn(value, 'text')
     && 'id' in value && localId(value.id) && 'text' in value && typeof value.text === 'string';
@@ -83,11 +83,25 @@ async function recover(fault: FaultStage, category: string) {
 async function start() {
   Menu.setApplicationMenu(null);
   const data = app.getPath('userData');
-  const keyFile = join(data, 'credential.bin');
-  const configDir = join(data, 'agent');
-  const binary = app.isPackaged
-    ? join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai', 'claude-agent-sdk-win32-x64', 'claude.exe')
-    : join(app.getAppPath(), 'node_modules', '@anthropic-ai', 'claude-agent-sdk-win32-x64', 'claude.exe');
+  let binary = resolveLocalCli();
+  let selectable = new Set<string>();
+  let catalogFlight: Promise<{available:boolean; models:{value:string;label:string}[]; error?:string}> | undefined;
+  function refreshCatalog() {
+    return catalogFlight ??= (async () => {
+      const found = resolveLocalCli();
+      if (found !== binary) { runtimeVersion = undefined; runtimeLabel = '未知'; selectable.clear(); }
+      binary = found;
+      if (!binary) return { available: false, models: [], error: '未找到本机 Claude Code。请先安装并在终端完成登录。' };
+      try {
+        const models = await readModelCatalog(binary);
+        selectable = new Set(models.map(m => m.value));
+        return { available: true, models };
+      } catch {
+        selectable.clear();
+        return { available: true, models: [], error: '无法读取本机模型目录，可重试或跟随本机默认模型。' };
+      }
+    })().finally(() => { catalogFlight = undefined; });
+  }
   let sessionStore: SessionStore | undefined;
   let storageError: string | undefined;
   try {
@@ -220,7 +234,7 @@ async function start() {
     if (args.length) throw new Error(invalidRequest);
     return {
       minimizeToTray: desktop.enabled, drafts: drafts?.snapshot() ?? {}, draftError,
-      version: app.getVersion(), hasKey: existsSync(keyFile), workspace: workspace(), storageError,
+      version: app.getVersion(), runtimeAvailable: !!binary, workspace: workspace(), storageError,
       busyId: active?.id, busyRequestId: active?.requestId, outcomes: [...outcomes.values()],
     };
   });
@@ -245,10 +259,12 @@ async function start() {
   });
   let runtimeVersion: Promise<string | null> | undefined;
   function getRuntimeVersion() {
+    const executable = binary;
+    if (!executable) return Promise.resolve(null);
     runtimeVersion ??= new Promise<string | null>(resolve => {
-      execFile(binary, ['--version'], {
+      execFile(executable, ['--version'], {
         cwd: data, windowsHide: true, shell: false, timeout: 3000, maxBuffer: 2048,
-        env: { SystemRoot: process.env.SystemRoot, CLAUDE_CONFIG_DIR: configDir, DISABLE_UPDATES: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+        env: { ...process.env, DISABLE_UPDATES: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
       }, (error, stdout) => resolve(error ? null : /^(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)(?:\s+\(Claude Code\))?$/i.exec(stdout.trim())?.[1] ?? null));
     }).catch(() => null).then(version => { runtimeLabel = version ?? '未知'; return version; });
     return runtimeVersion;
@@ -262,21 +278,9 @@ async function start() {
     await getRuntimeVersion();
     electron.clipboard.writeText(diagnosticSummary('正常运行', '无故障'));
   });
-  handle('test-connection', args => {
-    if (args.length !== 1) throw new Error(invalidRequest);
-    return testConnection(args[0], () => safeStorage.decryptString(readFileSync(keyFile)));
-  });
-  handle('key', (args) => {
-    const [value] = args;
-    if (active) return '请先结束当前对话。';
-    if (args.length !== 1 || typeof value !== 'string' || !/^sk-ant-[\w-]{12,512}$/.test(value.trim())) return '请输入有效格式的 Anthropic API Key。';
-    if (!safeStorage.isEncryptionAvailable()) return 'Windows 加密服务不可用，未保存密钥。';
-    try {
-      mkdirSync(data, { recursive: true });
-      writeFileSync(`${keyFile}.tmp`, safeStorage.encryptString(value.trim()));
-      renameSync(`${keyFile}.tmp`, keyFile);
-      return '';
-    } catch { return '无法保存密钥，请检查应用数据目录权限。'; }
+  handle('model-catalog', args => {
+    if (args.length) throw new Error(invalidRequest);
+    return refreshCatalog();
   });
   handle('folder', async (args) => {
     if (args.length) return result(invalidRequest);
@@ -383,10 +387,9 @@ async function start() {
     } catch { return reply(noFolder); }
     try { prepared = retry?.prepared ?? prepareMessage(cwd, text, value); }
     catch (error) { return reply(error instanceof Error ? error.message : invalidRequest); }
-    if (!existsSync(binary)) return reply('缺少应用自带的 AI 运行时，请重新安装。');
-    let key: string;
-    try { key = safeStorage.decryptString(readFileSync(keyFile)); }
-    catch { return reply('请在设置中保存 Anthropic API Key。'); }
+    const executable = binary;
+    if (!executable) return reply('未找到本机 Claude Code，请安装并刷新运行时。');
+    if (value.model && !selectable.has(value.model)) return reply('所选模型不在本机目录中，请刷新或跟随默认模型。');
     const questionTurns: Turn[] = retry?.turns ?? [...current.turns, { role: 'user', text: prepared.history }];
     const turns = [...questionTurns];
     try { sessionStore.update(id, { turns, retry: undefined }); }
@@ -412,10 +415,9 @@ async function start() {
     let sdkSessionId = resume;
     let error: string | undefined;
     try {
-      mkdirSync(configDir, { recursive: true });
       const { query } = await import('@anthropic-ai/claude-agent-sdk');
       if (!abort.signal.aborted) {
-        const options = chatOptions({ cwd, key, abort, resume, configDir, binary, model: value.model, mode: value.mode ?? 'qa' });
+        const options = chatOptions({ cwd, abort, resume, binary: executable, model: value.model, mode: value.mode ?? 'qa' });
         const stream = query({ prompt: sdkPrompt(prepared), options: { ...options, forkSession: !!resume } });
         try {
           const ok = await relayChat(stream, (event) => {
@@ -429,11 +431,11 @@ async function start() {
               publish({ id, ...event });
             }
           });
-          if (!ok) error = '未完成对话。请检查 API Key、账号额度和网络。';
+          if (!ok) error = '未完成对话。请检查本机 Claude Code 登录、配置和网络。';
         } finally { stream.close(); }
       }
     } catch {
-      error = '对话失败。请检查 API Key、账号额度和网络。';
+      error = '对话失败。请检查本机 Claude Code 登录、配置和网络。';
     } finally {
       if (abort.signal.aborted) error = stopped;
       else if (error) failedRequests.set(id, { requestId, request: value, prepared, resume, turns: questionTurns });

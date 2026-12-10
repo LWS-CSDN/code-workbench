@@ -1,0 +1,60 @@
+name: Code Workbench Windows MSI
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/model-workspace-0.4.8]
+permissions:
+  contents: read
+jobs:
+  build-upgrade:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      DISABLE_AUTOUPDATER: '1'
+      SWTTCH_PLUGIN_AUTO_UPDATE: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.3.0'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - name: Build and test the native desktop
+        shell: bash
+        run: |
+          corepack enable
+          npm ci
+          npm test
+          npm run msi
+      - name: Verify published baseline upgrade and native startup
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CW_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          gh release download v0.4.7 -p Code-Workbench-0.4.7-x64.msi -D "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline download failed' }
+          $candidate = 'release/Code-Workbench-0.4.8-x64.msi'
+          ./test/inspect-msi.ps1 -Msi $candidate
+          ./test/hosted-native-upgrade.ps1 -Previous "$env:RUNNER_TEMP/Code-Workbench-0.4.7-x64.msi" -Candidate $candidate
+          (Get-FileHash $candidate).Hash.ToLowerInvariant() + '  Code-Workbench-0.4.8-x64.msi' | Set-Content "$candidate.sha256"
+      - name: Archive corresponding sources
+        shell: bash
+        run: |
+          git archive --format=zip --output=release/Code-Workbench-0.4.8-source.zip HEAD
+          git init -q "$RUNNER_TEMP/upstream"
+          git -C "$RUNNER_TEMP/upstream" fetch --depth 1 https://github.com/LWS-CSDN/code-workbench.git f2bc6d1f1ba9008803ef608ff698820fb2838dde
+          git -C "$RUNNER_TEMP/upstream" archive --format=zip FETCH_HEAD > release/Swttch-pinned-source.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Code-Workbench-0.4.8-Windows-x64
+          path: |
+            release/*.msi
+            release/*.sha256
+            release/*source.zip
+          if-no-files-found: error

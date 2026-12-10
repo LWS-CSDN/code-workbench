@@ -86,7 +86,7 @@ function commandClient(ws) {
       if (!/^\d/.test(version ?? '')) await delay(100);
     }
     assert.equal(version, expectedVersion);
-    assert.equal(await evaluate(`document.getElementById('send').disabled && !document.getElementById('session_tabs')`), true);
+    assert.equal(await evaluate(`!document.getElementById('session_tabs') && (${captures} || document.getElementById('send').disabled)`), true);
     assert.equal(await evaluate(`getComputedStyle(document.documentElement).colorScheme`), 'dark');
     let directory;
     if (captures) {
@@ -108,19 +108,16 @@ function commandClient(ws) {
     }
     await click('settings_toggle');
     assert.equal(await evaluate(`!!document.querySelector('#settings:modal') && document.getElementById('workbench').checkVisibility()`), true);
-    assert.match(await evaluate(`document.getElementById('key_state').textContent`), /尚未配置/);
-    assert.equal(await evaluate(`document.getElementById('key').value`), '');
+    for (let attempt = 0; attempt < 100 && await evaluate(`document.getElementById('refresh_catalog').disabled`); attempt++) await delay(100);
+    assert.equal(await evaluate(`document.getElementById('refresh_catalog').disabled`), false);
+    assert.match(await evaluate(`document.getElementById('catalog_status').textContent`), /可用|无法读取/);
+    assert.equal(await evaluate(`document.getElementById('model').selectedOptions[0].textContent`), '跟随本机 Claude Code');
     if (captures) {
-      assert.equal(await evaluate(`document.getElementById('test_connection').disabled`), true);
       assert.deepEqual(await evaluate(`window.workbench.searchFiles('sample-0', 'example')`), ['example.ts']);
       await capture(join(directory, 'connection.png'));
       await click('about_nav');
       assert.equal(await evaluate(`document.getElementById('copy_diagnostics').checkVisibility()`), true);
-      const runtime = await evaluate('window.workbench.runtimeVersion()');
-      assert.match(runtime, /^\d+\.\d+\.\d+/);
-      assert.equal(await evaluate(`document.getElementById('runtime_version').textContent`), runtime);
       await capture(join(directory, 'about.png'));
-      console.log('Bundled runtime', runtime);
     }
     await click('settings_close');
     assert.equal(await evaluate(`document.activeElement.id`), 'settings_toggle');

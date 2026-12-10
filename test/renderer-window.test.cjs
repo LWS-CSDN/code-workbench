@@ -68,7 +68,7 @@ async function runWindow(scenario) {
   };
   if (scenario === 'history') workspace.history[0].updatedAt = Date.now();
   if (scenario === 'stream') workspace.history[0].title = 'Alpha title';
-  let hasKey = scenario !== 'layout';
+  let runtimeAvailable = scenario !== 'layout';
   let running;
   let stoppedId;
   let releaseFolder;
@@ -88,12 +88,8 @@ async function runWindow(scenario) {
   let trayEnabled = true, restartCount = 0;
   handle('tray-preference', value => { trayEnabled = value; return ''; });
   handle('restart', () => { restartCount++; });
-  handle('state', () => ({ minimizeToTray: trayEnabled, version: '0.3.0', hasKey, drafts, busyId: running?.id, ...snapshot() }));
-  handle('key', key => {
-    assert.equal(key, 'fixture-key');
-    hasKey = true;
-    return '';
-  });
+  handle('state', () => ({ minimizeToTray: trayEnabled, version: '0.3.0', runtimeAvailable, drafts, busyId: running?.id, ...snapshot() }));
+  handle('model-catalog', () => ({ available: runtimeAvailable, models: runtimeAvailable ? [{ value: 'fixture-alias', label: 'Fixture' }] : [] }));
   handle('folder', () => {
     if (scenario === 'stream') {
       const old = snapshot();
@@ -118,7 +114,6 @@ async function runWindow(scenario) {
     if (workspace.activeId === id) workspace.activeId = workspace.openIds.at(-1);
     return snapshot();
   });
-  handle('runtime-version', () => '2.1.337');
   let controls;
   handle('chat', ({ id, text, ...selected }) => new Promise(resolve => {
     controls = selected;
@@ -259,12 +254,12 @@ async function runWindow(scenario) {
     await until(`document.getElementById('turns').textContent.includes('Beta title')`, 'other project did not open');
     await click('sidebar_toggle');
     assert.equal(await read(`document.getElementById('sidebar').hidden`), true);
-    await set('model', 'claude-sonnet-5-5');
+    await set('model', 'fixture-alias');
     await set('mode', 'plan');
     await set('prompt', 'design steps');
     await click('send');
     await wait(() => running, 'request missing');
-    assert.deepEqual(controls, { model: 'claude-sonnet-5-5', mode: 'plan' });
+    assert.deepEqual(controls, { model: 'fixture-alias', mode: 'plan' });
     await click('settings_toggle');
     await click('preferences_nav');
     assert.equal(await read(`document.getElementById('minimize_to_tray').checked`), true);
@@ -276,7 +271,7 @@ async function runWindow(scenario) {
     assert.equal(restartCount, 1);
     await click('routine_hints');
     await click('about_nav');
-    await until(`document.getElementById('runtime_version').textContent === '2.1.337'`, 'runtime version missing');
+    assert.equal(await read(`document.getElementById('version').checkVisibility()`), true);
     await click('settings_close');
     assert.equal(await read(`document.getElementById('status').textContent`), '');
     finish('partial', '无法保存回复。');
@@ -326,10 +321,10 @@ async function runWindow(scenario) {
     assert.equal(await read(`document.getElementById('send').disabled`), true);
     await click('settings_toggle');
     assert.equal(await read(`!!document.querySelector('#settings:modal') && document.getElementById('workbench').checkVisibility()`), true, 'settings must overlay the conversation');
-    assert.equal(await read(`document.getElementById('key').value`), '');
-    await set('key', 'fixture-key');
-    await click('save_key');
-    await until(`document.getElementById('key_state').textContent.includes('加密')`, 'key status did not change');
+    await until(`document.getElementById('catalog_status').textContent.includes('不可用')`, 'missing CLI status');
+    runtimeAvailable = true;
+    await click('refresh_catalog');
+    await until(`document.getElementById('model').options.length === 2`, 'refreshed catalog missing');
     await click('settings_close');
     await read(`document.querySelector('[data-prompt]').click()`);
     await click('choose');
@@ -344,7 +339,7 @@ async function runWindow(scenario) {
           rect('conversation').bottom <= rect('composer').top && rect('composer').bottom <= innerHeight;
       })()`), true, `chat at ${width}px`);
       await click('settings_toggle');
-      assert.equal(await read(`document.getElementById('key').value === '' && document.getElementById('settings_close').getBoundingClientRect().right <= innerWidth`), true);
+      assert.equal(await read(`document.getElementById('settings_close').getBoundingClientRect().right <= innerWidth`), true);
       await click('settings_close');
     }
     await click('reset');

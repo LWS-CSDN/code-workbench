@@ -27,9 +27,10 @@ try {
     if ($change -ne 'BrowseDlg') { throw '安装目录页缺少浏览按钮。' }
     $exe = Get-Values 'SELECT `FileName` FROM `File` WHERE `File` = ''mainExecutable'''
     if (($exe -split '\|')[-1] -ne 'Code Workbench.exe') { throw '未找到启动 EXE。' }
-    $native = Get-Values 'SELECT `FileName` FROM `File` WHERE `FileName` = ''claude.exe'''
-    if (-not $native) { throw '未找到随包 AI 运行时。' }
     $version = Get-Values 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductVersion'''
+    $required = if ([version]$version -ge [version]'0.4.8') { @('node.exe','backend.mjs','manifest.json','index.html') } else { @('claude.exe') }
+    $names = @(Get-Values 'SELECT `FileName` FROM `File`' | ForEach-Object { ($_ -split '\|')[-1] })
+    foreach ($file in $required) { if ($file -notin $names) { throw "安装包缺少 $file" } }
     if ([version]$version -ge [version]'0.4.7') {
         $logging = Get-Values 'SELECT `Value` FROM `Property` WHERE `Property` = ''MsiLogging'''
         if ($logging -notlike '*v*') { throw 'MSI 未配置详细安装日志。' }

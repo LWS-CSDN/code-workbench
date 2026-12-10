@@ -7,7 +7,7 @@ const toolNames = new Set(['Read', 'Glob', 'Grep']);
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' });
 let workspace = { openIds: [], history: [], pendingIds: [] };
 let initialized = false;
-let hasKey = false;
+let runtimeAvailable = false;
 let storageError;
 let draftError = '';
 
@@ -25,14 +25,56 @@ function drawWorkspaceStatus() {
   $('workspace_status').hidden = !message;
 }
 let changing = false;
-let savingKey = false;
-let testingConnection = false;
+let refreshingCatalog = false;
 let workspaceMessage = '';
 let settled = 0;
 let run;
 let streamContent;
 let settingsEntry;
 let allProjects = false;
+const modelPicker = $('model');
+const defaultModelOption = modelPicker.options[0];
+let preferredModel = '';
+try { preferredModel = localStorage.getItem('preferredLocalModel') || ''; } catch { /* Optional preference. */ }
+function rememberModel(value) {
+  preferredModel = value;
+  try {
+    if (value) localStorage.setItem('preferredLocalModel', value);
+    else localStorage.removeItem('preferredLocalModel');
+  } catch { /* Keep the choice for this window. */ }
+}
+modelPicker.onchange = () => rememberModel(modelPicker.value);
+
+async function refreshCatalog() {
+  if (!initialized || refreshingCatalog) return;
+  refreshingCatalog = true;
+  syncControls();
+  const status = $('catalog_status');
+  status.textContent = '正在读取本机模型目录…';
+  try {
+    const { available, models, error } = await api.catalog();
+    runtimeAvailable = available;
+    const options = (available ? models : []).map(({ value, label }) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      return option;
+    });
+    modelPicker.replaceChildren(defaultModelOption, ...options);
+    const choice = options.some(option => option.value === preferredModel) ? preferredModel : '';
+    modelPicker.value = choice;
+    if (available && !error && choice !== preferredModel) rememberModel(choice);
+    status.textContent = [available ? '本机 Claude Code 可用。' : '本机 Claude Code 不可用。', error].filter(Boolean).join(' ');
+  } catch (error) {
+    runtimeAvailable = false;
+    modelPicker.replaceChildren(defaultModelOption);
+    modelPicker.value = '';
+    status.textContent = `无法读取本机模型目录：${error?.message || '读取失败'}`;
+  } finally {
+    refreshingCatalog = false;
+    syncControls();
+  }
+}
 let showRoutine = true;
 try { showRoutine = localStorage.getItem('routineHints') !== 'off'; } catch { /* Optional display preference. */ }
 $('routine_hints').checked = showRoutine;
@@ -50,24 +92,28 @@ const pending = id => workspace.pendingIds.includes(id);
 function syncControls() {
   const id = activeId();
   const blocked = !initialized || !!storageError || changing;
-  $('send').disabled = blocked || !id || !hasKey || !!run || pending(id);
+  $('send').disabled = blocked || !id || !runtimeAvailable || refreshingCatalog || !!run || pending(id);
+  $('attach_toggle').disabled = blocked || !id || run?.id === id;
   const retry = $('turns').querySelector('[data-retry-request]');
   if (retry) retry.disabled = $('send').disabled;
   $('stop').disabled = !run || run.id !== id || run.stopping;
   $('choose').disabled = blocked;
+  const folder = activeSession()?.folder;
+  $('project_name').textContent = folder ? projectName(folder) : '选择项目';
+  $('choose').title = folder ? `切换项目：${folder}` : '选择项目';
   $('export_session').disabled = blocked || !id;
   $('reset').disabled = blocked || !id;
   $('retry_save').hidden = !pending(id);
   $('retry_save').disabled = blocked || run?.id === id;
-  $('configure_key').hidden = !initialized || hasKey;
-  $('save_key').disabled = !initialized || !!run || savingKey || testingConnection;
-  $('test_connection').disabled = !initialized || !hasKey || savingKey || testingConnection;
+  $('configure_runtime').hidden = !initialized || runtimeAvailable;
+  $('refresh_catalog').disabled = !initialized || refreshingCatalog;
+  modelPicker.disabled = !initialized || refreshingCatalog || !runtimeAvailable;
   for (const button of document.querySelectorAll('#history_list button')) button.setAttribute('aria-disabled', String(blocked));
   $('sidebar_choose').disabled = blocked;
   for (const item of document.querySelectorAll('#project_list button')) item.disabled = blocked;
   const status = (run && run.id === id ? run.status : messages.get(id));
   $('status').textContent = (showRoutine || !routineMessages.has(status) ? status : '') ||
-    (id ? (!hasKey ? '请先配置 API Key。' : '') : '选择项目以开始对话。');
+    (id ? (!runtimeAvailable ? '本机 Claude Code 不可用，请在设置中刷新模型目录。' : '') : '选择项目以开始对话。');
   drawWorkspaceStatus();
 }
 
@@ -308,10 +354,6 @@ function showHistory(open, focus = true) {
 }
 
 function selectSettings(section) {
-  if (section === 'about') {
-    api.runtimeVersion().then(version => { $('runtime_version').textContent = version || '版本不可用'; })
-      .catch(() => { $('runtime_version').textContent = '版本不可用'; });
-  }
   for (const id of ['connection', 'preferences', 'about']) {
     $(id).hidden = id !== section;
     $(`${id}_nav`).setAttribute('aria-current', String(id === section));
@@ -327,15 +369,8 @@ function showSettings(entry) {
 }
 
 function closeSettings() {
-  $('key').value = '';
   $('settings').close();
   (settingsEntry?.hidden ? $('settings_toggle') : settingsEntry)?.focus();
-}
-
-function drawKey(saved) {
-  hasKey = saved;
-  $('key_state').textContent = saved ? '密钥已加密保存在本机。' : '尚未配置，保存后可发起对话。';
-  syncControls();
 }
 
 function toggleSidebar() {
@@ -388,7 +423,7 @@ $('safe_restart').onclick = async () => {
 $('preferences_nav').onclick = () => selectSettings('preferences');
 $('history_toggle').onclick = () => showHistory($('history').hidden);
 $('settings_toggle').onclick = () => showSettings($('settings_toggle'));
-$('configure_key').onclick = () => showSettings($('configure_key'));
+$('configure_runtime').onclick = () => showSettings($('configure_runtime'));
 $('settings_close').onclick = closeSettings;
 $('workbench').addEventListener('keydown', event => {
   if (event.key === 'Escape' && !$('history').hidden) showHistory(false);
@@ -520,8 +555,11 @@ function acceptImages(event) {
   const files = Array.from(transfer.files);
   if (!files.length) return;
   event.preventDefault();
+  addImages(files);
+}
+function addImages(files) {
   const id = activeId();
-  if (!id || run?.id === id) return;
+  if (!id || !files.length || run?.id === id) return;
   const state = attachmentsFor(id);
   const bytes = [...state.images, ...files].reduce((sum, image) => sum + image.size, 0);
   if (files.some(file => !['image/png', 'image/jpeg'].includes(file.type))) state.notice = '请添加 PNG 或 JPEG 图片。';
@@ -551,6 +589,21 @@ function acceptImages(event) {
   }
   drawAttachments();
 }
+$('attach_ref').onclick = () => {
+  $('attach_menu').hidePopover();
+  if (!activeId() || run?.id === activeId()) return;
+  const input = $('prompt'), start = input.selectionStart;
+  const prefix = start && !/\s/.test(input.value[start - 1]) ? ' @' : '@';
+  if (input.value.length - (input.selectionEnd - start) + prefix.length > input.maxLength) return;
+  input.setRangeText(prefix, start, input.selectionEnd, 'end');
+  input.focus(); input.oninput();
+};
+let pickerSession;
+$('attach_image').onclick = () => { $('attach_menu').hidePopover(); pickerSession = activeId(); $('image_picker').click(); };
+$('image_picker').onchange = event => {
+  const files = Array.from(event.target.files); event.target.value = '';
+  if (pickerSession === activeId()) addImages(files);
+};
 $('composer').addEventListener('paste', acceptImages);
 $('composer').addEventListener('drop', acceptImages);
 $('composer').addEventListener('dragover', event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); });
@@ -583,33 +636,7 @@ $('prompt').addEventListener('keydown', event => {
     if (!$('send').disabled) $('composer').requestSubmit();
   }
 });
-$('test_connection').onclick = async () => {
-  if ($('test_connection').disabled) return;
-  const model = $('model').value;
-  const output = $('connection_result');
-  testingConnection = true;
-  syncControls();
-  output.textContent = `${model} · 正在测试…`;
-  try {
-    const result = await api.testConnection(model);
-    output.textContent = [result.model, result.status].filter(Boolean).join(' · ');
-  } catch { output.textContent = `${model} · 测试失败`; }
-  finally { testingConnection = false; syncControls(); }
-};
-$('save_key').onclick = async () => {
-  if ($('save_key').disabled) return;
-  savingKey = true;
-  syncControls();
-  try {
-    const error = await api.saveKey($('key').value);
-    if (error) $('key_state').textContent = error;
-    else {
-      $('key').value = '';
-      drawKey(true);
-    }
-  } catch { $('key_state').textContent = '保存失败。'; }
-  finally { savingKey = false; syncControls(); }
-};
+$('refresh_catalog').onclick = refreshCatalog;
 $('choose').onclick = () => changeWorkspace(() => api.chooseFolder(), '无法选择项目。');
 $('reset').onclick = () => changeWorkspace(() => api.newSession(), '无法开始新对话。');
 $('export_session').onclick = async () => {
@@ -670,6 +697,7 @@ async function sendQuestion(id, draft, retryRequestId) {
   }
   const state = attachmentsFor(id);
   const payload = {};
+  if (!retry && modelPicker.value) payload.model = modelPicker.value;
   if (!retry && state.refs.length) payload.refs = state.refs;
   if (!retry && state.images.length) payload.images = state.images.map(({ mime, data }) => ({ mime, data }));
   const markers = [...(payload.refs || []).map(refLabel), ...(payload.images ? [`图片 × ${payload.images.length}`] : [])];
@@ -681,7 +709,7 @@ async function sendQuestion(id, draft, retryRequestId) {
   syncControls();
   try {
     const result = retry ? await api.retryChat(id, retryRequestId)
-      : await api.send({ id, text: draft.trim(), model: $('model').value, mode: $('mode').value, ...payload });
+      : await api.send({ id, text: draft.trim(), mode: $('mode').value, ...payload });
     if (!retry && result.committed) {
       attachmentsById.delete(id);
       persistAttachments(id, { refs: [], images: [] });
@@ -767,7 +795,7 @@ function watchRestoredRun() {
 
 syncControls();
 api.onDraftStatus(message => { draftError = message; drawWorkspaceStatus(); });
-void api.state().then(({ minimizeToTray = false, drafts: savedDrafts = {}, draftError: savedDraftError, version, hasKey: saved, workspace: next, storageError: error, busyId, busyRequestId, outcomes = [] }) => {
+void api.state().then(({ minimizeToTray = false, drafts: savedDrafts = {}, draftError: savedDraftError, version, runtimeAvailable: available, workspace: next, storageError: error, busyId, busyRequestId, outcomes = [] }) => {
   $('minimize_to_tray').checked = minimizeToTray;
   $('minimize_to_tray').disabled = false;
   $('version').textContent = version;
@@ -783,6 +811,7 @@ void api.state().then(({ minimizeToTray = false, drafts: savedDrafts = {}, draft
     run = { id: busyId, requestId: busyRequestId, text: '', tools: new Map(), status: '正在回复…' };
     watchRestoredRun();
   }
+  runtimeAvailable = available;
   applyWorkspace(next);
-  drawKey(saved);
+  void refreshCatalog();
 }).catch(() => { storageError = '应用初始化失败。'; syncControls(); });

@@ -2,9 +2,8 @@ import { realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk' with { 'resolution-mode': 'import' };
 
-export const models = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'] as const;
-export type Controls = { model?: typeof models[number]; mode?: 'qa' | 'plan' };
-type ChatInput = Controls & { cwd: string; key: string; resume?: string; abort: AbortController; configDir: string; binary?: string };
+export type Controls = { model?: string; mode?: 'qa' | 'plan' };
+type ChatInput = Controls & { cwd: string; binary: string; abort: AbortController; resume?: string };
 const readTools = ['Read', 'Glob', 'Grep'] as const;
 type ReadTool = typeof readTools[number];
 export type ToolEvent = { kind: 'tool'; tool: ReadTool; index: number; status: 'started' | 'finished' };
@@ -13,18 +12,15 @@ type ChatEvent = { session: string } | { text: string } | ToolEvent;
 function isReadTool(name: string): name is ReadTool {
   return readTools.some(tool => tool === name);
 }
-const inherited = new Set(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'SYSTEMDRIVE', 'COMSPEC', 'PROGRAMDATA', 'PATH', 'PATHEXT']);
 
-export function chatOptions(input: ChatInput, parent: NodeJS.ProcessEnv = process.env): Options {
-  const env = Object.fromEntries(Object.entries(parent).filter(([key]) => inherited.has(key.toUpperCase())));
+export function chatOptions(input: ChatInput): Options {
   return {
     cwd: input.cwd, resume: input.resume, abortController: input.abort,
     pathToClaudeCodeExecutable: input.binary, includePartialMessages: true, maxTurns: 12, verbatimPrompts: true,
-    model: input.model ?? models[0],
+    ...(input.model && { model: input.model }),
     ...(input.mode === 'plan' && { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: '以只读方式分析当前项目，给出带有依据、步骤和验证方法的实施计划。不要执行计划。' } }),
     tools: [...readTools], allowedTools: [...readTools], permissionMode: 'dontAsk',
-    settingSources: [], strictMcpConfig: true, mcpServers: {}, plugins: [],
-    env: { ...env, ANTHROPIC_API_KEY: input.key, CLAUDE_CONFIG_DIR: input.configDir, DISABLE_UPDATES: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+    settingSources: ['user'], strictMcpConfig: true, mcpServers: {}, plugins: [],
     hooks: { PreToolUse: [{ hooks: [async (event) => {
       if (event.hook_event_name === 'PreToolUse' && await isProjectRead(input.cwd, event.tool_name, event.tool_input)) return {};
       return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: '只允许读取所选项目目录内的文件。' } };

@@ -3,18 +3,16 @@ import type { SendRequest, SendResult, WorkbenchEvent, WorkbenchState, Workspace
 
 contextBridge.exposeInMainWorld('workbench', {
   state: (): Promise<WorkbenchState> => ipcRenderer.invoke('workbench:state'),
+  catalog: (): Promise<{ available: boolean; models: { value: string; label: string }[]; error?: string }> => ipcRenderer.invoke('workbench:model-catalog'),
   checkUpdate: () => ipcRenderer.invoke('workbench:update-check'),
   openUpdate: () => ipcRenderer.invoke('workbench:update-open'),
   setMinimizeToTray: (value: boolean): Promise<string> => ipcRenderer.invoke('workbench:tray-preference', value),
   copyDiagnostics: (): Promise<void> => ipcRenderer.invoke('workbench:copy-diagnostics'),
   restart: (): Promise<void> => ipcRenderer.invoke('workbench:restart'),
-  runtimeVersion: (): Promise<string | null> => ipcRenderer.invoke('workbench:runtime-version'),
   saveDraft: (id: string, text: string): string => ipcRenderer.sendSync('workbench:draft', id, text),
   onDraftStatus: (callback: (message: string) => void) => {
     ipcRenderer.on('workbench:draft-status', (_event, message: string) => callback(message));
   },
-  testConnection: (model: string): Promise<{ model: string; status: string }> => ipcRenderer.invoke('workbench:test-connection', model),
-  saveKey: (value: string): Promise<string> => ipcRenderer.invoke('workbench:key', value),
   chooseFolder: (): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:folder'),
   newSession: (): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:new'),
   openSession: (id: string): Promise<WorkspaceResult> => ipcRenderer.invoke('workbench:open', id),

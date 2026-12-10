@@ -37,7 +37,7 @@ function fixture(t, { lock = true } = {}) {
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler), on: (channel, handler) => handlers.set(channel, handler) },
     Menu: { setApplicationMenu() {} },
     dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [data] }) },
-    safeStorage: { decryptString: () => 'fake secret' },
+    safeStorage: { decryptString: () => { throw Error('must not read the old credential'); } },
   };
   // Stub only desktop boundaries and SDK loading. The real IPC handlers, relay and store run below.
   const hooks = registerHooks({ resolve(specifier, context, next) {
@@ -58,10 +58,14 @@ function fixture(t, { lock = true } = {}) {
     data, events, startup, dialog: electron.dialog, electron, window: () => desktopWindow,
     closeWindow() { desktopWindow.emit('close', { preventDefault() { throw new Error('close prevented'); } }); },
     async start() {
-      Module._load = (name, ...args) => name === 'electron' ? electron : load(name, ...args);
+      Module._load = (name, ...args) => name === 'electron' ? electron : name === './local-runtime.js' ? {
+        resolveLocalCli: () => binary,
+        readModelCatalog: async () => [{ value: 'local-vendor/custom', label: 'My CLI model' }, { value: 'claude-sonnet-5-5', label: 'Test Sonnet' }, { value: 'claude-haiku-5-5', label: 'Test Haiku' }],
+      } : load(name, ...args);
       delete require.cache[main]; // Each simulated launch must recreate all main-process state.
       try { require(main); } finally { Module._load = load; }
       await new Promise(setImmediate);
+      if (handlers.has('workbench:model-catalog')) await this.invoke('model-catalog');
     },
     async invoke(channel, ...args) {
       const handler = handlers.get(`workbench:${channel}`);
@@ -117,6 +121,18 @@ test('about and renderer crash recovery copy a fixed diagnostic summary without 
   assert.match(copies[1], /渲染进程/);
   assert.doesNotMatch(copies.join(''), /sensitive-workspace-path|fake secret/);
   assert.ok(dialogs[0].buttons.includes('重启'));
+});
+
+test('local runtime catalog and sends agree without reading an app credential or forcing a default model', async t => {
+  const app = fixture(t); const seen = [];
+  globalThis.__workbenchFakeQuery = ({options}) => { seen.push(options); return Object.assign((async function*(){ yield {type:'result',subtype:'success',result:'ok'}; })(),{close(){}}); };
+  await app.start(); assert.equal((await app.invoke('state')).runtimeAvailable, true);
+  assert.ok((await app.invoke('model-catalog')).models.some(m=>m.value==='local-vendor/custom'));
+  const id = (await app.invoke('folder')).workspace.activeId;
+  assert.equal((await app.invoke('chat',{id,text:'default'})).error,undefined);
+  assert.equal(seen[0].model,undefined);
+  assert.equal((await app.invoke('chat',{id,text:'override',model:'local-vendor/custom'})).error,undefined);
+  assert.equal(seen[1].model,'local-vendor/custom');
 });
 
 test('manual update checks only contact the official repository and cannot open a supplied URL', async t => {

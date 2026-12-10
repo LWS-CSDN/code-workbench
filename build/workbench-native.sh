@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+revision=f2bc6d1f1ba9008803ef608ff698820fb2838dde
+cache="$root/.native-build"
+source="$cache/$revision"
+desktop="$source/packages/swttch-desktop"
+command=${1:-build}
+case "$command" in prepare|build|start|msi|test) ;; *) exit 2 ;; esac
+mkdir -p "$cache"
+if [[ ! -d "$source" ]]; then
+  scratch=$(mktemp -d "$cache/prepare.XXXXXX")
+  trap 'rm -rf "$scratch"' EXIT
+  repo="$root"
+  if ! git cat-file -e "$revision^{commit}" 2>/dev/null; then
+    repo="$scratch/git"
+    git init -q "$repo"
+    git -C "$repo" fetch --depth 1 https://github.com/LWS-CSDN/code-workbench.git "$revision"
+  fi
+  mkdir "$scratch/source"
+  git -C "$repo" archive "$revision" | tar -x -C "$scratch/source"
+  mv -T "$scratch/source" "$source"
+fi
+node build/native-identity.cjs "$source"
+if [[ "$command" == prepare ]]; then exit 0; fi
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
+export ELECTRON_SKIP_BINARY_DOWNLOAD=1
+export BUILD_ENV=production
+export DISABLE_AUTOUPDATER=1 SWTTCH_PLUGIN_AUTO_UPDATE=0
+bash "$source/scripts/build.sh" be-install
+bash "$source/scripts/build.sh" wv-install
+bash "$desktop/scripts/build.sh" install --frozen-lockfile
+bash "$desktop/scripts/build.sh" runtime-build
+(
+  cd "$desktop"
+  pnpm run build
+  if [[ "$command" == test ]]; then
+    pnpm test
+    pnpm run host:unit:test
+  else
+    node scripts/build-rust-catalogs.cjs
+    node scripts/prepare-tauri-runtime.cjs
+    pnpm exec tauri build --no-bundle
+  fi
+)
+if [[ "$command" == test ]]; then exit 0; fi
+payload=$(mktemp -d "$cache/payload.XXXXXX")
+node build/stage-native.cjs "$source" "$payload"
+case "$command" in
+  start) "$payload/Code Workbench.exe" ;;
+  msi) node node_modules/electron-builder/cli.js --win msi --x64 --prepackaged "$payload" --publish never ;;
+  build) printf 'Built %s\n' "$payload/Code Workbench.exe" ;;
+esac

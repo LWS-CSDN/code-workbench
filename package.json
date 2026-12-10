@@ -1,16 +1,17 @@
 {
   "name": "code-workbench",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "private": true,
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "description": "独立的 Windows AI 编程工作台",
   "author": "Code Workbench",
   "main": "dist/main.js",
   "scripts": {
-    "build": "tsc",
-    "test": "npm run build && node --test",
-    "start": "npm run build && electron .",
-    "msi": "npm run build && electron-builder --win msi --x64 --publish never"
+    "build": "bash build/workbench-native.sh build",
+    "test": "node --test test/native-package.test.cjs && bash build/workbench-native.sh test",
+    "test:legacy": "tsc && node --test",
+    "start": "bash build/workbench-native.sh start",
+    "msi": "bash build/workbench-native.sh msi"
   },
   "devDependencies": {
     "@types/node": "22.15.3",
