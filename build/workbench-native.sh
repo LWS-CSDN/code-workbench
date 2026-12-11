@@ -57,6 +57,8 @@ payload=$(mktemp -d "$cache/payload.XXXXXX")
 node build/stage-native.cjs "$source" "$payload"
 case "$command" in
   start) "$payload/Code Workbench.exe" ;;
-  msi) node node_modules/electron-builder/cli.js --win msi --x64 --prepackaged "$payload" --publish never ;;
+  msi) node node_modules/electron-builder/cli.js --win msi --x64 --prepackaged "$payload" --publish never
+    version=$(node -p "require('./package.json').version")
+    pwsh -NoProfile -File build/setup/build-setup.ps1 -Candidate "release/Code-Workbench-$version-x64.msi" ;;
   build) printf 'Built %s\n' "$payload/Code Workbench.exe" ;;
 esac

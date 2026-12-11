@@ -1,0 +1,34 @@
+name: Installer single-error exit
+on:
+  push:
+    branches: [fix/msi-cancel-recovery]
+    paths: ['build/setup/**', 'test/setup-state.cs', 'test/hosted-setup-close.ps1', '.github/workflows/setup-close-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  repeated-errors:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check first-error policy without UI
+        shell: pwsh
+        run: |
+          $bin = Join-Path $env:RUNNER_TEMP 'setup-state.exe'
+          & "$env:SystemRoot/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /codepage:65001 /main:SetupStateTest /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$bin" test\setup-state.cs build\setup\Setup.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $bin
+      - name: Verify one click closes a failing installation during rollback
+        env:
+          CW_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        shell: pwsh
+        run: ./test/hosted-setup-close.ps1 -Evidence "$env:RUNNER_TEMP/close-evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: setup-close-evidence
+          path: ${{ runner.temp }}/close-evidence
+          if-no-files-found: warn

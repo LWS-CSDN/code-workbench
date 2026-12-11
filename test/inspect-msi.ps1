@@ -28,6 +28,11 @@ try {
     $exe = Get-Values 'SELECT `FileName` FROM `File` WHERE `File` = ''mainExecutable'''
     if (($exe -split '\|')[-1] -ne 'Code Workbench.exe') { throw '未找到启动 EXE。' }
     $version = Get-Values 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductVersion'''
+    if ([version]$version -ge [version]'0.4.10') {
+        $setupName = "Code-Workbench-$(([version]$version).ToString(3))-x64-setup.exe"
+        $messages = @(Get-Values 'SELECT `Description` FROM `LaunchCondition` WHERE `Condition` = ''Installed OR UILevel <> 5''')
+        if ($messages.Count -ne 1 -or !$messages[0].Contains($setupName)) { throw "Missing launch condition for $setupName" }
+    }
     $required = if ([version]$version -ge [version]'0.4.8') { @('node.exe','backend.mjs','manifest.json','index.html') } else { @('claude.exe') }
     $names = @(Get-Values 'SELECT `FileName` FROM `File`' | ForEach-Object { ($_ -split '\|')[-1] })
     foreach ($file in $required) { if ($file -notin $names) { throw "安装包缺少 $file" } }

@@ -1,6 +1,6 @@
 {
   "name": "code-workbench",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "独立的 Windows AI 编程工作台",
@@ -8,7 +8,7 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "bash build/workbench-native.sh build",
-    "test": "node --test test/native-package.test.cjs && bash build/workbench-native.sh test",
+    "test": "node --test test/native-package.test.cjs test/setup-package.test.cjs && bash build/workbench-native.sh test",
     "test:legacy": "tsc && node --test",
     "start": "bash build/workbench-native.sh start",
     "msi": "bash build/workbench-native.sh msi"

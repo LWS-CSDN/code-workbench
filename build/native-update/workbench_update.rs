@@ -200,8 +200,14 @@ try {
     [Console]::Out.Flush()
     $parent.WaitForExit()
     $restart = $true
-    $installer = Start-Process -FilePath $env:WB_EXEC -ArgumentList ('/i "' + $env:WB_MSI + '" /passive /norestart') -PassThru -Wait
-    if ($installer.ExitCode -notin 0, 1641, 3010) { throw ('msiexec failed: ' + $installer.ExitCode) }
+    $log = [IO.Path]::ChangeExtension($env:WB_MSI, '.log')
+    try {
+        $installer = Start-Process -FilePath $env:WB_EXEC -ArgumentList ('/i "' + $env:WB_MSI + '" /qn /norestart /L*v "' + $log + '"') -PassThru -Wait
+        if ($installer.ExitCode -notin 0, 1641, 3010) { throw ('Windows Installer: ' + $installer.ExitCode) }
+    } catch {
+        Add-Type -AssemblyName System.Windows.Forms
+        [void][Windows.Forms.MessageBox]::Show(("更新失败。" + $_.Exception.Message + "`n日志：" + $log), 'Code Workbench')
+    }
 } finally {
     $file.Dispose()
     try { [IO.File]::Delete($env:WB_MSI) } finally {
