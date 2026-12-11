@@ -2,7 +2,7 @@ name: Installer single-error exit
 on:
   push:
     branches: [fix/msi-cancel-recovery]
-    paths: ['build/setup/**', 'test/setup-state.cs', 'test/hosted-setup-close.ps1', '.github/workflows/setup-close-probe.yml']
+    paths: ['build/setup/**', 'test/setup-state.cs', 'test/hosted-setup-close.ps1', 'test/hosted-setup-controls.ps1', '.github/workflows/setup-close-probe.yml']
   workflow_dispatch:
 permissions:
   contents: read

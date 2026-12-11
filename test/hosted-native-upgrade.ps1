@@ -12,7 +12,8 @@ function Install-Msi($path, $label) {
     if ($p.ExitCode -ne 0) { throw "$label returned $($p.ExitCode), see $log" }
 }
 function Install-Setup($path) {
-    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    . (Join-Path $PSScriptRoot 'hosted-setup-controls.ps1')
+    $Evidence = $env:RUNNER_TEMP
     $process = Start-Process -FilePath (Resolve-Path -LiteralPath $path).Path -PassThru
     try {
         $deadline = [datetime]::UtcNow.AddMinutes(8)
@@ -20,27 +21,30 @@ function Install-Setup($path) {
         while ([datetime]::UtcNow -lt $deadline) {
             $process.Refresh()
             if ($process.HasExited) { throw "Setup exited before completion ($($process.ExitCode))" }
-            if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
-                $form = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
-                $controls = $form.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
-                if ($started -and @($controls | Where-Object { $_.Current.Name -like '安装遇到错误*' }).Count) { throw 'Setup reported an installation error' }
-                $button = $null
-                if (!$started) { $button = '安装' }
-                elseif (@($controls | Where-Object { $_.Current.Name -like '安装完成*' }).Count) { $button = '退出' }
-                if ($button) {
-                    $control = $controls | Where-Object { $_.Current.Name -eq $button -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $_.Current.IsEnabled } | Select-Object -First 1
-                    if ($control) {
-                        $control.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-                        if ($started) {
-                            if (!$process.WaitForExit(30000) -or $process.ExitCode -ne 0) { throw "Setup did not exit successfully ($($process.ExitCode))" }
-                            return
-                        }
-                        $started = $true
+            foreach ($form in [CloseProbeWindows]::Visible(@($process.Id))) {
+                if ([CloseProbeWindows]::Text($form) -cne 'Code Workbench Setup') {continue}
+                if (!$started) {
+                    $button=Get-Button $form '安装'
+                    if ($button) { Write-WindowSnapshot 'Starting upgrade'; [CloseProbeWindows]::Click($form,$button); $started=$true }
+                    continue
+                }
+                foreach ($child in [CloseProbeWindows]::Children($form)) {
+                    if (![CloseProbeWindows]::IsWindowVisible($child) -or [CloseProbeWindows]::ClassName($child) -notmatch 'STATIC') {continue}
+                    $text=[CloseProbeWindows]::Text($child)
+                    if ($text -like '安装遇到错误*') {throw $text}
+                    if ($text -like '安装完成*') {
+                        $button=Get-Button $form '退出'
+                        if (!$button) {continue}
+                        Write-WindowSnapshot 'Upgrade finished'
+                        [CloseProbeWindows]::Click($form,$button)
+                        if (!$process.WaitForExit(30000) -or $process.ExitCode -ne 0) { throw "Setup did not exit successfully ($($process.ExitCode))" }
+                        return
                     }
                 }
             }
             Start-Sleep -Milliseconds 250
         }
+        Write-WindowSnapshot 'Upgrade timeout'
         throw 'Timed out waiting for Setup controls or installation completion'
     } finally {
         if (!$process.HasExited) { [void]$process.CloseMainWindow() }
