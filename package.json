@@ -1,6 +1,6 @@
 {
   "name": "code-workbench",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "独立的 Windows AI 编程工作台",

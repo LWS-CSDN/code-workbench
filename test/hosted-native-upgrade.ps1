@@ -19,9 +19,9 @@ $oldId = Get-MsiProperty $old ProductCode
 $newId = Get-MsiProperty $new ProductCode
 $upgrade = Get-MsiProperty $old UpgradeCode
 if (!$upgrade -or $upgrade -ne (Get-MsiProperty $new UpgradeCode) -or $oldId -eq $newId) { throw 'Invalid upgrade identity' }
-if ((Get-MsiProperty $old ProductVersion) -notin '0.4.7','0.4.7.0' -or (Get-MsiProperty $new ProductVersion) -notin '0.4.8','0.4.8.0') { throw 'Unexpected baseline or candidate version' }
+if ((Get-MsiProperty $old ProductVersion) -notin '0.4.8','0.4.8.0' -or (Get-MsiProperty $new ProductVersion) -notin '0.4.9','0.4.9.0') { throw 'Unexpected baseline or candidate version' }
 Install-Msi $Previous workbench-baseline
-if ($installer.ProductState($oldId) -ne 5) { throw '0.4.7 was not installed' }
+if ($installer.ProductState($oldId) -ne 5) { throw '0.4.8 was not installed' }
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Code Workbench.lnk'
 $shell = New-Object -ComObject WScript.Shell
 $previousTarget = $shell.CreateShortcut($link).TargetPath
@@ -56,5 +56,5 @@ try {
         Start-Sleep -Milliseconds 250
     } while ([datetime]::UtcNow -lt $deadline)
     if (!$backend.version -or $app.HasExited) { throw 'Bundled plugin backend unavailable' }
-    "Verified installed Code Workbench 0.4.8 and plugin backend $($backend.version)"
+    "Verified installed Code Workbench 0.4.9 and plugin backend $($backend.version)"
 } finally { if (!$app.HasExited) { taskkill.exe /PID $app.Id /T /F } }

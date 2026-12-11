@@ -42,6 +42,10 @@ export DISABLE_AUTOUPDATER=1 SWTTCH_PLUGIN_AUTO_UPDATE=0
   if [[ "$command" == test ]]; then
     pnpm test
     pnpm run host:unit:test
+    WORKBENCH_TEST_UPSTREAM="$(cygpath -w "$desktop")" node --experimental-strip-types --test       "$root/test/native-update-wiring.test.cjs" "$root/build/native-update/updateState.test.mjs"       "$root/build/cli-update/cli-update.test.cjs"
+    node scripts/build-rust-catalogs.cjs
+    node scripts/prepare-tauri-runtime.cjs
+    cargo test --manifest-path src-tauri/Cargo.toml --features desktop --bin swttch-desktop workbench_update::
   else
     node scripts/build-rust-catalogs.cjs
     node scripts/prepare-tauri-runtime.cjs

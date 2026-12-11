@@ -20,3 +20,6 @@ for (const [file, replacements] of [
   }
   fs.writeFileSync(target,text);
 }
+
+require('./native-update/apply.cjs')(desktop);
+require('./cli-update/apply.cjs')(desktop);
