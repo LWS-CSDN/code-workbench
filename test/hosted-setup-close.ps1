@@ -95,7 +95,6 @@ New-Fixture
 $exe = Join-Path $root 'SetupFixture.exe'
 & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll "/resource:$msi,payload.msi" "/out:$exe" $source
 if ($LASTEXITCODE -ne 0) { throw 'Production setup compilation failed.' }
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @'
 using System;
 using System.Collections.Generic;
@@ -103,13 +102,41 @@ using System.Runtime.InteropServices;
 public static class CloseProbeWindows {
     private delegate bool Callback(IntPtr hwnd, IntPtr data);
     [DllImport("user32.dll")] private static extern bool EnumWindows(Callback cb, IntPtr data);
-    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
-    public static IntPtr[] Visible(int[] pids) {
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, Callback cb, IntPtr data);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder text, int capacity);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wp, System.Text.StringBuilder lp, uint flags, uint timeout, out IntPtr result);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wp, IntPtr lp, uint flags, uint timeout, out IntPtr result);
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr hwnd);
+    public static string Text(IntPtr hwnd) {
+        var text = new System.Text.StringBuilder(1024);
+        IntPtr result;
+        return SendMessageTimeout(hwnd, 0x000d, (IntPtr)text.Capacity, text, 2, 500, out result) == IntPtr.Zero ? "<WM_GETTEXT timeout>" : text.ToString();
+    }
+    public static string ClassName(IntPtr hwnd) {
+        var name = new System.Text.StringBuilder(256);
+        GetClassName(hwnd, name, name.Capacity);
+        return name.ToString();
+    }
+    public static IntPtr[] Children(IntPtr parent) {
+        var children = new List<IntPtr>();
+        EnumChildWindows(parent, delegate(IntPtr hwnd, IntPtr unused) { children.Add(hwnd); return true; }, IntPtr.Zero);
+        return children.ToArray();
+    }
+    public static void Click(IntPtr form, IntPtr button) {
+        // Deliver WM_COMMAND/BN_CLICKED once, without requiring keyboard focus or an active desktop.
+        IntPtr result;
+        if (SendMessageTimeout(form, 0x0111, (IntPtr)(GetDlgCtrlID(button) & 0xffff), button, 2, 2000, out result) == IntPtr.Zero)
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+    }
+    public static IntPtr[] Visible(int[] pids) { return TopLevel(pids, true); }
+    public static IntPtr[] TopLevel(int[] pids, bool visibleOnly) {
         var windows = new List<IntPtr>();
         EnumWindows(delegate(IntPtr hwnd, IntPtr unused) {
             int pid; GetWindowThreadProcessId(hwnd, out pid);
-            if (Array.IndexOf(pids, pid) >= 0 && IsWindowVisible(hwnd)) windows.Add(hwnd);
+            if (Array.IndexOf(pids, pid) >= 0 && (!visibleOnly || IsWindowVisible(hwnd))) windows.Add(hwnd);
             return true;
         }, IntPtr.Zero);
         return windows.ToArray();
@@ -117,10 +144,21 @@ public static class CloseProbeWindows {
 }
 '@
 function Get-Button($form, $name) {
-    $condition = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty, $name)
-    foreach ($item in $form.FindAll([Windows.Automation.TreeScope]::Descendants, $condition)) {
-        if ($item.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $item.Current.IsEnabled) { return $item }
+    foreach ($child in [CloseProbeWindows]::Children($form)) {
+        if ([CloseProbeWindows]::IsWindowVisible($child) -and [CloseProbeWindows]::IsWindowEnabled($child) -and
+            [CloseProbeWindows]::ClassName($child) -match 'BUTTON' -and [CloseProbeWindows]::Text($child) -ceq $name) { return $child }
     }
+}
+function Write-WindowSnapshot($stage) {
+    $windows = [CloseProbeWindows]::TopLevel(@($process.Id), $false)
+    $lines = @("$stage pid=$($process.Id) runnerSession=$((Get-Process -Id $PID).SessionId) interactive=$([Environment]::UserInteractive) topLevel=$($windows.Length)")
+    foreach ($top in $windows) {
+        foreach ($handle in (@($top) + [CloseProbeWindows]::Children($top))) {
+            $lines += "top=$top hwnd=$handle class=$([CloseProbeWindows]::ClassName($handle)) visible=$([CloseProbeWindows]::IsWindowVisible($handle)) enabled=$([CloseProbeWindows]::IsWindowEnabled($handle)) text=$([CloseProbeWindows]::Text($handle))"
+        }
+    }
+    $lines | Add-Content -LiteralPath (Join-Path $Evidence 'windows.txt') -Encoding UTF8
+    $lines | ForEach-Object { Write-Host $_ }
 }
 function Wait-Until($description, [scriptblock]$probe, $seconds = 60) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -143,23 +181,23 @@ $log = $null
 try {
     $window = Wait-Until 'Install button' {
         foreach ($hwnd in [CloseProbeWindows]::Visible(@($process.Id))) {
-            $form = [Windows.Automation.AutomationElement]::FromHandle($hwnd)
-            if (Get-Button $form $install) { return $hwnd }
+            if ([CloseProbeWindows]::Text($hwnd) -ceq 'Code Workbench Setup' -and (Get-Button $hwnd $install)) { return $hwnd }
         }
     }
-    $form = [Windows.Automation.AutomationElement]::FromHandle($window)
-    (Get-Button $form $install).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Write-WindowSnapshot 'Before Install'
+    [CloseProbeWindows]::Click($window, (Get-Button $window $install))
     $log = Wait-Until 'MSI log' {
         Get-ChildItem -Path "$root\CodeWorkbenchSetup-*\install.log" -ErrorAction SilentlyContinue | Select-Object -First 1
     }
     $button = Wait-Until '1926 status and Exit on the original form' {
-        $controls = $form.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
-        foreach ($control in $controls) {
-            if ($control.Current.Name -match '1926' -and !$control.Current.IsOffscreen) { return (Get-Button $form $exitLabel) }
+        foreach ($child in [CloseProbeWindows]::Children($window)) {
+            if ([CloseProbeWindows]::IsWindowVisible($child) -and [CloseProbeWindows]::ClassName($child) -match 'STATIC' -and
+                [CloseProbeWindows]::Text($child) -match '1926') { return (Get-Button $window $exitLabel) }
         }
     }
     if (!(Test-Path "HKCU:\$marker")) { throw 'Fixture transaction already ended before Exit.' }
-    $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Write-WindowSnapshot 'Before Exit'
+    [CloseProbeWindows]::Click($window, $button)
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $hidden = $false
     $ended = $null
@@ -179,6 +217,9 @@ try {
         Start-Sleep -Milliseconds 50
     } while ($true)
     if (!$hidden -or $process.ExitCode -eq 0) { throw "Unexpected Setup exit $($process.ExitCode)" }
+} catch {
+    Write-WindowSnapshot $_.Exception.Message
+    throw
 } finally {
     if ($log) { Copy-Item -LiteralPath $log.FullName -Destination (Join-Path $Evidence 'install.log') -Force }
 }
