@@ -87,7 +87,7 @@ try {
         Start-Sleep -Milliseconds 250
     } while ([datetime]::UtcNow -lt $deadline)
     if (!$base -or (Invoke-WebRequest -UseBasicParsing "$base/" -TimeoutSec 10).Content -notmatch '<title>Code Workbench</title>') { throw 'Installed renderer unavailable' }
-    $response = Invoke-WebRequest -UseBasicParsing "$base/desktop-api/sessions" -Method Post -ContentType 'application/json' -Headers @{'x-swttch-client'='desktop'} -Body '{}' -TimeoutSec 30
+    $response = Invoke-WebRequest -UseBasicParsing "$base/desktop-api/sessions" -Method Post -ContentType 'application/json' -Headers @{'x-swttch-client'='desktop'} -SessionVariable desktopSession -Body '{}' -TimeoutSec 30
     if ($response.StatusCode -ne 201) { throw 'Desktop session bootstrap failed' }
     $deadline = [datetime]::UtcNow.AddSeconds(30)
     do {
@@ -96,5 +96,12 @@ try {
         Start-Sleep -Milliseconds 250
     } while ([datetime]::UtcNow -lt $deadline)
     if (!$backend.version -or $app.HasExited) { throw 'Bundled plugin backend unavailable' }
-    "Verified installed Code Workbench 0.4.10 and plugin backend $($backend.version)"
+    $member = Invoke-RestMethod "$base/desktop-api/member-accounts" -WebSession $desktopSession
+    if ($member.activeAccountId -or $member.accounts.Count) { throw 'Expected a fresh desktop without a Swttch member' }
+    $headers = @{'x-swttch-csrf'=($response.Content | ConvertFrom-Json).csrf}
+    $folder = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString()))
+    $project = Invoke-RestMethod "$base/desktop-api/projects" -Method Post -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body (@{path=$folder.FullName} | ConvertTo-Json)
+    $state = Invoke-RestMethod "$base/desktop-api/workspace" -Method Put -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body (@{projectId=$project.id} | ConvertTo-Json)
+    if ($state.phase -ne 'chat' -or !$state.chatUrl) { throw 'Local project did not open a chat' }
+    "Verified installed Code Workbench 0.4.10 and plugin backend $($backend.version), including project and chat without a member account"
 } finally { if (!$app.HasExited) { taskkill.exe /PID $app.Id /T /F } }
