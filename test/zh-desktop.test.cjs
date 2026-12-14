@@ -55,4 +55,17 @@ test('desktop zh covers shell and settings without changing placeholders or othe
       assert.equal(read(lang), fs.readFileSync(path.join(upstream, 'src/locales', ns, lang), 'utf8'));
     }
   }
+  for (const [file, key] of [
+    [path.join(locales, 'shell/en.json'), 'Keyboard shortcuts'],
+    [path.join(locales, 'shell/member.en.json'), 'Opening sign-in…'],
+    [path.join(locales, 'interface/en.json'), 'providerPermissions'],
+    [extra, 'audit.package.install'],
+  ]) {
+    const text = fs.readFileSync(file, 'utf8');
+    const catalog = JSON.parse(text);
+    delete (file === extra ? catalog.en : catalog)[key];
+    fs.writeFileSync(file, JSON.stringify(catalog));
+    assert.throws(() => apply(root), err => err.message.includes(path.basename(file)) && err.message.includes(key));
+    fs.writeFileSync(file, text);
+  }
 });

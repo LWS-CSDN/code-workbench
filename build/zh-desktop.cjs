@@ -1,10 +1,20 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const replace = require('./zh/replace.cjs');
+
 module.exports = root => {
   const src = path.join(root, 'packages/swttch-desktop/src');
+  const read = file => JSON.parse(fs.readFileSync(path.join(src, file), 'utf8'));
+  const settings = 'chat-settings-extra-copy.json';
+  const shell = 'locales/shell/en.json';
+  const member = 'locales/shell/member.en.json';
+  const main = 'locales/interface/en.json';
+  replace.validate(`${shell} + ${member}`, { ...read(shell), ...read(member) }, require('./zh/shell.json'));
+  replace.validate(main, read(main), require('./zh/interface.json'));
+  replace.validate(settings, read(settings).en, require('./zh/settings.json'));
   for (const file of ['AccountBattery.tsx', 'StatusBar.tsx']) {
-    require('./zh/replace.cjs')(path.join(src, '../renderer/src', file), [
+    replace(path.join(src, '../renderer/src', file), [
       ["import { t, useShellTranslation } from './i18n';", "import { i18n, t, useShellTranslation } from './i18n';"],
       ["'ko-KR'", "i18n.language === 'zh' ? 'zh-CN' : 'ko-KR'"],
     ]);

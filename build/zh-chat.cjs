@@ -13,6 +13,22 @@ function merge(target, patch) {
 module.exports = root => {
   const src = path.join(root, 'webview/src');
   for (const [namespace, patch] of Object.entries(translations)) {
+    const file = path.join(src, 'i18n/locales/en', `${namespace}.json`);
+    replace.validate(file, JSON.parse(fs.readFileSync(file, 'utf8')), patch);
+  }
+
+  // Initial render and I18nLocaleSync both use DEFAULT_LOCALE. Keep missing-key
+  // fallback independent so explicit languages continue to fall back to English.
+  replace(path.join(src, 'i18n/languageMap.ts'), [
+    ["export const DEFAULT_LOCALE: Locale = 'en';", "export const DEFAULT_LOCALE: Locale = 'zh';"],
+    ['Falls back to English.', 'Falls back to Simplified Chinese.'],
+    ['(English default)', '(Simplified Chinese default)'],
+  ]);
+  replace(path.join(src, 'i18n/config.ts'), [['fallbackLng: DEFAULT_LOCALE,', "fallbackLng: 'en',"]]);
+  replace(path.join(src, 'i18n/I18nLocaleSync.tsx'), [
+    ['to English (toLocale falls back to DEFAULT_LOCALE)', 'to Simplified Chinese (toLocale falls back to DEFAULT_LOCALE)'],
+  ]);
+  for (const [namespace, patch] of Object.entries(translations)) {
     const file = path.join(src, 'i18n/locales/zh', `${namespace}.json`);
     const input = fs.readFileSync(file, 'utf8');
     const catalog = JSON.parse(input);

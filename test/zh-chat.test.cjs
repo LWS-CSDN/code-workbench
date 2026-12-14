@@ -19,7 +19,7 @@ function check(en, zh, key) {
   for (const name of Object.keys(en)) check(en[name], zh?.[name], `${key}.${name}`);
 }
 
-test('chat zh covers nested catalogs and localizes UI labels idempotently', { skip: !upstream }, t => {
+test('chat zh covers nested catalogs and localizes UI labels idempotently', { skip: !upstream }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-zh-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = path.resolve(upstream, '../../webview/src');
@@ -44,4 +44,21 @@ test('chat zh covers nested catalogs and localizes UI labels idempotently', { sk
   for (const [file] of first) if (file.endsWith('.json')) assert.ok(file.startsWith(path.join(dir, 'zh') + path.sep), file);
   apply(root);
   assert.deepEqual(snapshot(), first);
+  await t.test('chat defaults to Simplified Chinese and honors explicit settings', async () => {
+    const js = require('node:module').stripTypeScriptTypes(read('i18n/languageMap.ts'));
+    const { toLocale, DEFAULT_LOCALE } = await import(`data:text/javascript,${encodeURIComponent(js)}`);
+    assert.equal(DEFAULT_LOCALE, 'zh');
+    for (const value of [undefined, null, '', 'chinese']) assert.equal(toLocale(value), 'zh');
+    assert.equal(toLocale('english'), 'en');
+    assert.equal(toLocale('chinese-traditional'), 'zh-TW');
+    assert.equal(toLocale('korean'), 'ko');
+    assert.match(read('i18n/config.ts'), /fallbackLng: 'en'/);
+  });
+  await t.test('a removed nested English source key fails with its file and full path', () => {
+    const file = `${dir}/en/chat.json`;
+    const catalog = JSON.parse(read(file));
+    delete catalog.filePreview.menu.hint;
+    fs.writeFileSync(path.join(src, file), JSON.stringify(catalog));
+    assert.throws(() => apply(root), /chat\.json.*filePreview\.menu\.hint\.openInBrowser/);
+  });
 });
