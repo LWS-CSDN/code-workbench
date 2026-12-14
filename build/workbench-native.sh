@@ -7,7 +7,10 @@ revision=f2bc6d1f1ba9008803ef608ff698820fb2838dde
 cache_parent=$(cygpath -u "${RUNNER_TEMP:-${TEMP:-/tmp}}")
 project_key=$(printf '%s' "$root" | git hash-object --stdin)
 cache="$cache_parent/code-workbench-native/${project_key:0:12}"
-source="$cache/$revision"
+# Later translations change context lines in earlier patches. Cache complete trees only.
+inputs=$(git hash-object --no-filters -- package.json build/*.cjs build/*.patch build/icon.ico \
+  build/cli-update/* build/native-update/* build/zh-native.json build/zh/* build/workbench-native.sh | git hash-object --stdin)
+source="$cache/${revision:0:12}-${inputs:0:16}"
 desktop="$source/packages/swttch-desktop"
 command=${1:-build}
 case "$command" in prepare|build|start|msi|test) ;; *) exit 2 ;; esac
@@ -23,14 +26,12 @@ if [[ ! -d "$source" ]]; then
   fi
   mkdir "$scratch/source"
   git -C "$repo" archive "$revision" | tar -x -C "$scratch/source"
+  git -C "$scratch/source" apply "$root/build/local-workbench.patch"
+  node build/native-identity.cjs "$scratch/source"
+  node -e 'for (const part of ["desktop","chat","native"]) require(`./build/zh-${part}.cjs`)(process.argv[1])' "$scratch/source"
   mv -T "$scratch/source" "$source"
 fi
-patch_file="$root/build/local-workbench.patch"
-if ! git -C "$source" apply --reverse --check "$patch_file" 2>/dev/null; then
-  git -C "$source" apply "$patch_file"
-fi
-node build/native-identity.cjs "$source"
-if [[ "$command" == prepare ]]; then exit 0; fi
+if [[ "$command" == prepare ]]; then cygpath -m "$desktop"; exit 0; fi
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1
 export BUILD_ENV=production
@@ -46,7 +47,9 @@ export DISABLE_AUTOUPDATER=1 SWTTCH_PLUGIN_AUTO_UPDATE=0
   if [[ "$command" == test ]]; then
     pnpm test
     pnpm run host:unit:test
-    WORKBENCH_TEST_UPSTREAM="$(cygpath -w "$desktop")" node --experimental-strip-types --test       "$root/test/local-workbench-start.test.cjs" "$root/test/native-update-wiring.test.cjs" "$root/build/native-update/updateState.test.mjs"       "$root/build/cli-update/cli-update.test.cjs"
+    WORKBENCH_TEST_UPSTREAM="$(cygpath -w "$desktop")" node --experimental-strip-types --test \
+      "$root/test/"zh-*.test.cjs "$root/test/local-workbench-start.test.cjs" "$root/test/native-update-wiring.test.cjs" \
+      "$root/build/native-update/updateState.test.mjs" "$root/build/cli-update/cli-update.test.cjs"
     node scripts/build-rust-catalogs.cjs
     node scripts/prepare-tauri-runtime.cjs
     cargo test --manifest-path src-tauri/Cargo.toml --features desktop --bin swttch-desktop workbench_update::
