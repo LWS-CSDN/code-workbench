@@ -59,9 +59,9 @@ $oldId = Get-MsiProperty $old ProductCode
 $newId = Get-MsiProperty $new ProductCode
 $upgrade = Get-MsiProperty $old UpgradeCode
 if (!$upgrade -or $upgrade -ne (Get-MsiProperty $new UpgradeCode) -or $oldId -eq $newId) { throw 'Invalid upgrade identity' }
-if ((Get-MsiProperty $old ProductVersion) -notin '0.4.9','0.4.9.0' -or (Get-MsiProperty $new ProductVersion) -notin '0.4.10','0.4.10.0') { throw 'Unexpected baseline or candidate version' }
+if ((Get-MsiProperty $old ProductVersion) -notin '0.4.10','0.4.10.0' -or (Get-MsiProperty $new ProductVersion) -notin '0.4.11','0.4.11.0') { throw 'Unexpected baseline or candidate version' }
 Install-Msi $Previous workbench-baseline
-if ($installer.ProductState($oldId) -ne 5) { throw '0.4.9 was not installed' }
+if ($installer.ProductState($oldId) -ne 5) { throw '0.4.10 was not installed' }
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Code Workbench.lnk'
 $shell = New-Object -ComObject WScript.Shell
 $previousTarget = $shell.CreateShortcut($link).TargetPath
@@ -77,31 +77,42 @@ $stdout = Join-Path $env:RUNNER_TEMP 'native-stdout.log'
 $stderr = Join-Path $env:RUNNER_TEMP 'native-stderr.log'
 $env:SWTTCH_DESKTOP_HOME = Join-Path $env:RUNNER_TEMP 'workbench-smoke-data'
 $env:SWTTCH_BACKEND_PORT = '44887'
-$app = Start-Process $target -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-try {
-    $deadline = [datetime]::UtcNow.AddSeconds(90)
-    do {
-        if ($app.HasExited) { throw "Native app exited $($app.ExitCode)" }
-        $output = [string](Get-Content -Raw $stdout)
-        if ($output -match 'DESKTOP_PORT:(\d+)') { $base = "http://127.0.0.1:$($Matches[1])"; break }
-        Start-Sleep -Milliseconds 250
-    } while ([datetime]::UtcNow -lt $deadline)
-    if (!$base -or (Invoke-WebRequest -UseBasicParsing "$base/" -TimeoutSec 10).Content -notmatch '<title>Code Workbench</title>') { throw 'Installed renderer unavailable' }
-    $response = Invoke-WebRequest -UseBasicParsing "$base/desktop-api/sessions" -Method Post -ContentType 'application/json' -Headers @{'x-swttch-client'='desktop'} -SessionVariable desktopSession -Body '{}' -TimeoutSec 30
-    if ($response.StatusCode -ne 201) { throw 'Desktop session bootstrap failed' }
-    $deadline = [datetime]::UtcNow.AddSeconds(30)
-    do {
-        try { $backend = Invoke-RestMethod "http://127.0.0.1:$env:SWTTCH_BACKEND_PORT/version" -TimeoutSec 2 } catch { $backend = $null }
-        if ($backend.version) { break }
-        Start-Sleep -Milliseconds 250
-    } while ([datetime]::UtcNow -lt $deadline)
-    if (!$backend.version -or $app.HasExited) { throw 'Bundled plugin backend unavailable' }
-    $member = Invoke-RestMethod "$base/desktop-api/member-accounts" -WebSession $desktopSession
-    if ($member.activeAccountId -or $member.accounts.Count) { throw 'Expected a fresh desktop without a Swttch member' }
-    $headers = @{'x-swttch-csrf'=($response.Content | ConvertFrom-Json).csrf}
-    $folder = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString()))
-    $project = Invoke-RestMethod "$base/desktop-api/projects" -Method Post -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body (@{path=$folder.FullName} | ConvertTo-Json)
-    $state = Invoke-RestMethod "$base/desktop-api/workspace" -Method Put -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body (@{projectId=$project.id} | ConvertTo-Json)
-    if ($state.phase -ne 'chat' -or !$state.chatUrl) { throw 'Local project did not open a chat' }
-    "Verified installed Code Workbench 0.4.10 and plugin backend $($backend.version), including project and chat without a member account"
-} finally { if (!$app.HasExited) { taskkill.exe /PID $app.Id /T /F } }
+foreach ($launch in 1,2) {
+    $base = $null
+    $app = Start-Process $target -PassThru -RedirectStandardOutput "$stdout.$launch" -RedirectStandardError "$stderr.$launch"
+    try {
+        $deadline = [datetime]::UtcNow.AddSeconds(90)
+        do {
+            if ($app.HasExited) { throw "Native app exited $($app.ExitCode)" }
+            $output = [string](Get-Content -Raw "$stdout.$launch")
+            if ($output -match 'DESKTOP_PORT:(\d+)') { $base = "http://127.0.0.1:$($Matches[1])"; break }
+            Start-Sleep -Milliseconds 250
+        } while ([datetime]::UtcNow -lt $deadline)
+        if (!$base -or (Invoke-WebRequest -UseBasicParsing "$base/" -TimeoutSec 10).Content -notmatch '<title>Code Workbench</title>') { throw 'Installed renderer unavailable' }
+        $response = Invoke-WebRequest -UseBasicParsing "$base/desktop-api/sessions" -Method Post -ContentType 'application/json' -Headers @{'x-swttch-client'='desktop'} -SessionVariable desktopSession -Body '{}' -TimeoutSec 30
+        if ($response.StatusCode -ne 201) { throw 'Desktop session bootstrap failed' }
+        $deadline = [datetime]::UtcNow.AddSeconds(30)
+        do {
+            try { $backend = Invoke-RestMethod "http://127.0.0.1:$env:SWTTCH_BACKEND_PORT/version" -TimeoutSec 2 } catch { $backend = $null }
+            if ($backend.version) { break }
+            Start-Sleep -Milliseconds 250
+        } while ([datetime]::UtcNow -lt $deadline)
+        if (!$backend.version -or $app.HasExited) { throw 'Bundled plugin backend unavailable' }
+        try {
+            Invoke-RestMethod "$base/desktop-api/projects" -TimeoutSec 10 | Out-Null
+            throw 'Project access without a desktop session was accepted'
+        } catch [System.Net.WebException] {
+            if ([int]$_.Exception.Response.StatusCode -ne 401) { throw }
+        }
+        $member = Invoke-RestMethod "$base/desktop-api/member-accounts" -WebSession $desktopSession
+        if ($member.activeAccountId -or $member.accounts.Count) { throw 'Expected a fresh desktop without a Swttch member' }
+        $headers = @{'x-swttch-csrf'=($response.Content | ConvertFrom-Json).csrf}
+        $folder = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString()))
+        $project = Invoke-RestMethod "$base/desktop-api/projects" -Method Post -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body (@{path=$folder.FullName} | ConvertTo-Json)
+        $state = Invoke-RestMethod "$base/desktop-api/workspace" -Method Put -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body (@{projectId=$project.id} | ConvertTo-Json)
+        if ($state.phase -ne 'chat' -or !$state.chatUrl) { throw 'Local project did not open a chat' }
+        "Verified installed Code Workbench 0.4.11 and plugin backend $($backend.version), including project and chat without a member account"
+    } finally {
+        if (!$app.HasExited) { taskkill.exe /PID $app.Id /T /F; $app.WaitForExit() }
+    }
+}

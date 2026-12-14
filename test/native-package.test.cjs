@@ -5,6 +5,15 @@ const os = require('node:os');
 const path = require('node:path');
 const pkg = require('../package.json');
 
+test('the local desktop ships as an upgrade from the last login-required release', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/native-workbench.yml'), 'utf8');
+  const [major, minor, patch] = pkg.version.split('.').map(Number);
+  assert.ok(major > 0 || minor > 4 || (minor === 4 && patch > 10), 'must upgrade 0.4.10');
+  assert.ok(workflow.includes(`release/Code-Workbench-${pkg.version}-x64.msi`));
+  assert.ok(workflow.includes(`release/Code-Workbench-${pkg.version}-x64-setup.exe`));
+  assert.ok(workflow.includes('gh release download v0.4.10 '));
+});
+
 test('the public build, launch and MSI commands target the native Workbench', () => {
   for (const command of ['build', 'start', 'msi']) {
     assert.equal(pkg.scripts[command], `bash build/workbench-native.sh ${command}`);
