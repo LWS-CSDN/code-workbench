@@ -28,6 +28,9 @@ if [[ ! -d "$source" ]]; then
   git -C "$repo" archive "$revision" | tar -x -C "$scratch/source"
   git -C "$scratch/source" apply "$root/build/local-workbench.patch"
   node build/native-identity.cjs "$scratch/source"
+  # Exercise first application against untouched locale catalogs before testing the patched tree.
+  WORKBENCH_TEST_UPSTREAM="$(cygpath -w "$scratch/source/packages/swttch-desktop")" \
+    node --test test/zh-desktop.test.cjs test/zh-chat.test.cjs >&2
   node -e 'for (const part of ["desktop","chat","native"]) require(`./build/zh-${part}.cjs`)(process.argv[1])' "$scratch/source"
   mv -T "$scratch/source" "$source"
 fi

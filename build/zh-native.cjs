@@ -4,12 +4,19 @@ const messages = require('./zh-native.json');
 
 // One device language per desktop process. Initialize before constructing the backend,
 // and update after device preferences commit, even if plugin propagation fails.
-const locale = `use std::sync::atomic::{AtomicBool, Ordering};
-static CHINESE: AtomicBool = AtomicBool::new(false);
+const locale = `use std::sync::LazyLock;
+use tokio::sync::watch;
+static CHINESE: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::channel(true).0);
+pub fn subscribe() -> watch::Receiver<bool> { CHINESE.subscribe() }
 pub fn configure(values: &serde_json::Value) {
-    CHINESE.store(values["general"]["language"] == "chinese", Ordering::Relaxed);
+    let next = values["general"]["language"] == "chinese";
+    CHINESE.send_if_modified(|current| {
+        let changed = next != *current;
+        *current = next;
+        changed
+    });
 }
-pub fn chinese() -> bool { CHINESE.load(Ordering::Relaxed) }
+pub fn chinese() -> bool { *CHINESE.borrow() }
 pub fn text(original: &'static str, translated: &'static str) -> &'static str {
     if chinese() { translated } else { original }
 }
@@ -36,9 +43,34 @@ module.exports = root => {
         if let Ok(settings) = store.settings().await {
             crate::locale::configure(&settings["values"]);
         }`);
+    if (file === 'service.rs') {
+      const loaded = '*self.store.plugin.write().await = settings["settings"].clone();';
+      change(loaded, `${loaded}
+                if let Ok(effective) = self.store.settings().await {
+                    crate::locale::configure(&effective["values"]);
+                }`);
+    }
     if (file === 'api.rs') change('let values = result["values"].clone();', `let values = result["values"].clone();
         crate::locale::configure(&values);`);
     if (file === 'desktop.rs') {
+      if (!code.includes('fn install_menu(')) {
+        const block = code.match(/let menu = Menu::with_items\([\s\S]*?app\.set_menu\(menu\)\?;/)?.[0];
+        if (!block) throw new Error('Desktop menu definition changed');
+        change(block, `let mut language = swttch_desktop_host::locale::subscribe();
+            install_menu(app.handle())?;
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                while language.changed().await.is_ok() {
+                    if let Err(error) = install_menu(&handle) {
+                        eprintln!("Unable to refresh desktop menu: {error}");
+                    }
+                }
+            });`);
+        code += `\nfn install_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
+    ${block}
+    Ok(())
+}\n`;
+      }
       for (const [id, label] of Object.entries(menu)) {
         const prefix = `PredefinedMenuItem::${id}(app, `;
         change(prefix + 'None', prefix + `if swttch_desktop_host::locale::chinese() { Some("${label}") } else { None }`);

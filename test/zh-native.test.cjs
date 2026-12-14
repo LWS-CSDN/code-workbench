@@ -12,6 +12,13 @@ test('没有语言偏好时默认简体中文，已有选择仍覆盖默认值',
   assert.ok(store.includes('if valid_language(language)'));
 });
 
+test('插件偏好加载后重新读取有效语言，运行中切换语言时重建菜单', () => {
+  const service = rust('service');
+  assert.ok(service.slice(service.indexOf('*self.store.plugin.write()')).includes('locale::configure'));
+  assert.ok(rust('desktop').includes('language.changed().await'));
+  assert.ok(rust('desktop').includes('install_menu(&handle)'));
+});
+
 test('退出确认、窗口菜单和文件夹选择器按界面语言显示', () => {
   const desktop = rust('desktop');
   for (const label of ['确定要退出 Code Workbench 吗？', '退出 Code Workbench', '编辑', '视图', '全选', '全屏']) {

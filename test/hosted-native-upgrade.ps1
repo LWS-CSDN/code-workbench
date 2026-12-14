@@ -65,19 +65,23 @@ if ($installer.ProductState($oldId) -ne 5) { throw '0.4.11 was not installed' }
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Code Workbench.lnk'
 $shell = New-Object -ComObject WScript.Shell
 $previousTarget = $shell.CreateShortcut($link).TargetPath
-if ($Setup) { Install-Setup $Setup } else { Install-Msi $Candidate workbench-upgrade }
-if ($installer.ProductState($newId) -ne 5 -or $installer.ProductState($oldId) -eq 5) { throw 'Upgrade registration failed' }
-$target = $shell.CreateShortcut($link).TargetPath
-if (!$target -or $target -ne $previousTarget -or !(Test-Path -LiteralPath $target)) { throw 'Start menu shortcut upgrade failed' }
-$appRoot = Split-Path $target
-foreach ($file in 'runtime/node.exe','runtime/backend/backend.mjs','runtime/webview/index.html','runtime/manifest.json') {
-    if (!(Test-Path -LiteralPath (Join-Path $appRoot $file))) { throw "Missing installed file $file" }
-}
+$target = $previousTarget
 $stdout = Join-Path $env:RUNNER_TEMP 'native-stdout.log'
 $stderr = Join-Path $env:RUNNER_TEMP 'native-stderr.log'
 $env:SWTTCH_DESKTOP_HOME = Join-Path $env:RUNNER_TEMP 'workbench-smoke-data'
 $env:SWTTCH_BACKEND_PORT = '44887'
-foreach ($launch in 1,2) {
+# Start the old version with a non-default preference, then verify migration before changing it.
+foreach ($launch in 0,1,2) {
+    if ($launch -eq 1) {
+        if ($Setup) { Install-Setup $Setup } else { Install-Msi $Candidate workbench-upgrade }
+        if ($installer.ProductState($newId) -ne 5 -or $installer.ProductState($oldId) -eq 5) { throw 'Upgrade registration failed' }
+        $target = $shell.CreateShortcut($link).TargetPath
+        if (!$target -or $target -ne $previousTarget -or !(Test-Path -LiteralPath $target)) { throw 'Start menu shortcut upgrade failed' }
+        $appRoot = Split-Path $target
+        foreach ($file in 'runtime/node.exe','runtime/backend/backend.mjs','runtime/webview/index.html','runtime/manifest.json') {
+            if (!(Test-Path -LiteralPath (Join-Path $appRoot $file))) { throw "Missing installed file $file" }
+        }
+    }
     $base = $null
     $app = Start-Process $target -PassThru -RedirectStandardOutput "$stdout.$launch" -RedirectStandardError "$stderr.$launch"
     try {
@@ -107,9 +111,17 @@ foreach ($launch in 1,2) {
         $member = Invoke-RestMethod "$base/desktop-api/member-accounts" -WebSession $desktopSession
         if ($member.activeAccountId -or $member.accounts.Count) { throw 'Expected a fresh desktop without a Swttch member' }
         $headers = @{'x-swttch-csrf'=($response.Content | ConvertFrom-Json).csrf}
+        if ($launch -eq 0) {
+            $saved = Invoke-RestMethod "$base/desktop-api/settings" -Method Patch -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body '{"patch":{"general":{"language":"japanese"}}}' -TimeoutSec 50
+            if ($saved.values.general.language -ne 'japanese') { throw 'Baseline preference not saved' }
+            continue
+        }
         if ($launch -eq 1) {
+            $migrated = Invoke-RestMethod "$base/desktop-api/settings" -WebSession $desktopSession -TimeoutSec 10
+            if ($migrated.values.general.language -ne 'japanese') { throw 'Upgrade overwrote existing language' }
+            'Verified previous language retained after upgrade'
             $prefs = Invoke-RestMethod "$base/desktop-api/settings" -Method Patch -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body '{"patch":{"general":{"language":"chinese"}}}' -TimeoutSec 50
-            if ($prefs.values.general.language -ne 'chinese') { throw 'Language change failed' }
+            if ($prefs.values.general.language -ne 'chinese' -or $prefs.propagation.status -ne 'synced') { throw 'Language change failed' }
         }
         $settings = Invoke-RestMethod "$base/desktop-api/settings" -WebSession $desktopSession -TimeoutSec 10
         if ($settings.values.general.language -ne 'chinese') { throw "Language not persisted on launch $launch" }
