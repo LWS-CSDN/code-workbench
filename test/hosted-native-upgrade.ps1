@@ -22,7 +22,7 @@ function Install-Setup($path) {
             $process.Refresh()
             if ($process.HasExited) { throw "Setup exited before completion ($($process.ExitCode))" }
             foreach ($form in [CloseProbeWindows]::Visible(@($process.Id))) {
-                if ([CloseProbeWindows]::Text($form) -cne 'Code Workbench Setup') {continue}
+                if ([CloseProbeWindows]::Text($form) -cne 'Code Workbench 安装程序') {continue}
                 if (!$started) {
                     $button=Get-Button $form '安装'
                     if ($button) { Write-WindowSnapshot 'Starting upgrade'; [CloseProbeWindows]::Click($form,$button); $started=$true }
@@ -59,9 +59,9 @@ $oldId = Get-MsiProperty $old ProductCode
 $newId = Get-MsiProperty $new ProductCode
 $upgrade = Get-MsiProperty $old UpgradeCode
 if (!$upgrade -or $upgrade -ne (Get-MsiProperty $new UpgradeCode) -or $oldId -eq $newId) { throw 'Invalid upgrade identity' }
-if ((Get-MsiProperty $old ProductVersion) -notin '0.4.10','0.4.10.0' -or (Get-MsiProperty $new ProductVersion) -notin '0.4.11','0.4.11.0') { throw 'Unexpected baseline or candidate version' }
+if ((Get-MsiProperty $old ProductVersion) -notin '0.4.11','0.4.11.0' -or (Get-MsiProperty $new ProductVersion) -notin '0.4.12','0.4.12.0') { throw 'Unexpected baseline or candidate version' }
 Install-Msi $Previous workbench-baseline
-if ($installer.ProductState($oldId) -ne 5) { throw '0.4.10 was not installed' }
+if ($installer.ProductState($oldId) -ne 5) { throw '0.4.11 was not installed' }
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Code Workbench.lnk'
 $shell = New-Object -ComObject WScript.Shell
 $previousTarget = $shell.CreateShortcut($link).TargetPath
@@ -107,11 +107,18 @@ foreach ($launch in 1,2) {
         $member = Invoke-RestMethod "$base/desktop-api/member-accounts" -WebSession $desktopSession
         if ($member.activeAccountId -or $member.accounts.Count) { throw 'Expected a fresh desktop without a Swttch member' }
         $headers = @{'x-swttch-csrf'=($response.Content | ConvertFrom-Json).csrf}
+        if ($launch -eq 1) {
+            $prefs = Invoke-RestMethod "$base/desktop-api/settings" -Method Patch -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body '{"patch":{"general":{"language":"chinese"}}}' -TimeoutSec 50
+            if ($prefs.values.general.language -ne 'chinese') { throw 'Language change failed' }
+        }
+        $settings = Invoke-RestMethod "$base/desktop-api/settings" -WebSession $desktopSession -TimeoutSec 10
+        if ($settings.values.general.language -ne 'chinese') { throw "Language not persisted on launch $launch" }
+        "Verified Simplified Chinese on launch $launch"
         $folder = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString()))
         $project = Invoke-RestMethod "$base/desktop-api/projects" -Method Post -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body (@{path=$folder.FullName} | ConvertTo-Json)
         $state = Invoke-RestMethod "$base/desktop-api/workspace" -Method Put -WebSession $desktopSession -Headers $headers -ContentType 'application/json' -Body (@{projectId=$project.id} | ConvertTo-Json)
         if ($state.phase -ne 'chat' -or !$state.chatUrl) { throw 'Local project did not open a chat' }
-        "Verified installed Code Workbench 0.4.11 and plugin backend $($backend.version), including project and chat without a member account"
+        "Verified installed Code Workbench 0.4.12 and plugin backend $($backend.version), including project and chat without a member account"
     } finally {
         if (!$app.HasExited) { taskkill.exe /PID $app.Id /T /F; $app.WaitForExit() }
     }

@@ -1,4 +1,4 @@
-# Run with Windows PowerShell 5.1 on an interactive, elevated GitHub-hosted Windows runner.
+﻿# Run with Windows PowerShell 5.1 on an interactive, elevated GitHub-hosted Windows runner.
 [CmdletBinding()]
 param([string]$Candidate, [string]$Evidence)
 $ErrorActionPreference = 'Stop'
@@ -117,7 +117,7 @@ $log = $null
 try {
     $window = Wait-Until 'Install button' {
         foreach ($hwnd in [CloseProbeWindows]::Visible(@($process.Id))) {
-            if ([CloseProbeWindows]::Text($hwnd) -ceq 'Code Workbench Setup' -and (Get-Button $hwnd $install)) { return $hwnd }
+            if ([CloseProbeWindows]::Text($hwnd) -ceq 'Code Workbench 安装程序' -and (Get-Button $hwnd $install)) { return $hwnd }
         }
     }
     Write-WindowSnapshot 'Before Install'

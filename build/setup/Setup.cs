@@ -69,7 +69,7 @@ internal static class Setup {
     [STAThread] static int Main() {
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
         string dir=Path.Combine(Path.GetTempPath(),"CodeWorkbenchSetup-"+Guid.NewGuid().ToString("N"));
-        var state=new SetupState(); var form=new Form { Text="Code Workbench Setup", ClientSize=new Size(520,178), StartPosition=FormStartPosition.CenterScreen,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog };
+        var state=new SetupState(); var form=new Form { Text="Code Workbench 安装程序", ClientSize=new Size(520,178), StartPosition=FormStartPosition.CenterScreen,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog };
         var status=new Label {Text="点击“安装”以安装或升级 Code Workbench。",Left=18,Top=17,Width=480,Height=66};
         var log=new TextBox {Left=18,Top=89,Width=482,ReadOnly=true,Visible=false,Text=Path.Combine(dir,"install.log")};
         var install=new Button {Text="安装",Left=320,Top=130,Width=85};

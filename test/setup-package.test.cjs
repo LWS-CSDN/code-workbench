@@ -18,6 +18,7 @@ test('full UI fresh installs redirect to the matching setup, maintenance and low
   await patch(project);
   const conditions = [...(await fs.readFile(project, 'utf8')).matchAll(/<Condition Message="([^"]+)">([^<]+)<\/Condition>/g)];
   assert.equal(conditions.length, 1);
+  assert.match(conditions[0][1], /请运行/);
   assert.ok(conditions[0][1].includes(`Code-Workbench-${version}-x64-setup.exe`));
   assert.equal(conditions[0][2], 'Installed OR UILevel &lt;&gt; 5');
 });
