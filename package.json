@@ -50,6 +50,7 @@
     },
     "msiProjectCreated": "./build/msi-directory.cjs",
     "msi": {
+      "additionalLightArgs": ["-cultures:zh-cn"],
       "oneClick": false,
       "runAfterFinish": false,
       "perMachine": false,

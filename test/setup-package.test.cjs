@@ -22,3 +22,7 @@ test('full UI fresh installs redirect to the matching setup, maintenance and low
   assert.ok(conditions[0][1].includes(`Code-Workbench-${version}-x64-setup.exe`));
   assert.equal(conditions[0][2], 'Installed OR UILevel &lt;&gt; 5');
 });
+
+test('WiX links simplified Chinese resources so MSI can encode the launch messages', () => {
+  assert.ok(require('../package.json').build.msi.additionalLightArgs?.includes('-cultures:zh-cn'));
+});
