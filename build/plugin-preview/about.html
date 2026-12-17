@@ -1,0 +1,74 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline'"><title>设置 · 关于与更新</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+body{height:100vh;display:flex;flex-direction:column}
+main{overflow:auto;padding:20px 24px;flex:1}
+h1,h2{font-size:16px;font-weight:600}h1{margin-bottom:14px}
+h1 span,#since,main footer,#restartHint,#detail{font-size:12px;color:var(--muted);font-weight:400}
+h1 span{margin-left:10px}
+section,dialog{background:var(--panel);border:1px solid var(--line);border-radius:var(--panel-radius);color:var(--text)}
+label,.row,dialog header,dialog footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 16px}
+label{border-top:1px solid var(--line);justify-content:space-between;cursor:pointer}
+label:hover{background:#ffffff05}.description{flex:1;min-width:175px}
+#current,h3{color:var(--accent);font:600 14px Consolas,monospace}
+#current{margin-left:8px}#detail,#error{display:block;margin-top:4px;overflow-wrap:anywhere}
+#error{color:#ffb7a9;font-size:12px}
+.primary{background:var(--primary);color:var(--ink);padding:0 14px;font-weight:600}
+.primary:hover{background:#b4d6ff;color:var(--ink)}.primary:active{background:#80b4f3}
+.primary:focus-visible{outline-color:var(--ink);outline-offset:-3px}
+#release,summary{color:var(--accent);cursor:pointer}
+progress{appearance:none;width:100%;height:5px;margin:8px 0 0;display:block}
+progress::-webkit-progress-bar{background:var(--line);border-radius:4px;overflow:hidden}
+progress::-webkit-progress-value{background:var(--accent)}
+input{appearance:none;position:relative;width:32px;height:18px;border-radius:10px;margin:0;background:#565e69;cursor:pointer}
+input:after{content:'';position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:white}
+input:checked{background:var(--primary)}input:checked:after{left:17px;background:var(--ink)}input:focus-visible{outline-offset:3px}
+details,main footer{margin-top:14px}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;color:var(--muted)}
+dialog{top:38px;width:min(680px,calc(100vw - 40px));max-height:calc(100vh - 70px);padding:0;box-shadow:0 14px 40px #0007;overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#090b0eb3;top:38px}
+dialog header,dialog footer{flex:none;background:var(--panel)}dialog header{border-bottom:1px solid var(--line)}
+#changes{padding:16px;overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;line-height:1.7;scrollbar-width:thin}
+#changes details{margin:0}#changes h3{display:inline}#changes details+details{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+h4{font-size:13px;margin-top:10px}p,ul{margin:4px 0 0;color:#cbd1da}ul{padding-left:20px}li::marker{color:var(--accent)}li+li{margin-top:3px}
+dialog footer{border-top:1px solid var(--line);gap:8px;justify-content:flex-end}
+#restartHint{flex:1;min-width:150px;line-height:1.6}#later{background:var(--hover);color:var(--text);padding:0 14px}#later:hover{background:#444b56}
+@media(max-width:620px){main{padding:14px}.row{gap:8px}.description{flex-basis:100%}dialog header{gap:6px}}
+.settings{display:flex;min-height:0;flex:1}nav{background:var(--panel);width:155px;padding:16px 10px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+nav button{text-align:left;color:var(--muted);height:35px}nav [aria-current]{background:var(--selected);color:var(--accent);box-shadow:inset 2px 0 var(--accent)}
+main{min-width:0}h1{line-height:30px}#resetAppearance{float:right;font-size:12px}#resetAppearance,#manageUpdates{color:var(--accent)}
+main p{font-size:.92em;color:var(--muted);margin-top:12px}select{font:inherit;color:var(--text);background:var(--base);border:1px solid var(--line);padding:4px 8px;border-radius:5px;min-width:110px}
+label:first-child{border-top:none}.colors,#keyList .row{justify-content:space-between;border-top:1px solid var(--line)}#keyList .row:first-child{border:none}kbd{color:var(--accent);font:13px Consolas}
+.colors>div{display:flex;gap:12px}[data-color]{width:20px;height:20px;border-radius:50%;background:var(--color)}[data-color]:hover{background:var(--color);filter:brightness(1.12)}[data-color][aria-pressed=true]{outline:2px solid var(--text);outline-offset:3px}
+[data-color=blue]{--color:#75b5ff}[data-color=mint]{--color:#72d8b3}[data-color=violet]{--color:#b9a1ff}[data-color=amber]{--color:#efb876}[data-color=rose]{--color:#f59ab7}
+dialog header{background:var(--chrome)}.primary:hover,.primary:active{background:var(--accent);filter:brightness(1.12)}
+@media(max-width:690px){.settings{flex-direction:column}nav{width:auto;flex-direction:row;overflow:auto;padding:6px;flex:none}nav button{font-size:13px;padding:0 8px}nav [aria-current]{box-shadow:inset 0 -2px var(--accent)}}
+</style>
+<div class="titlebar"><strong aria-hidden="true">&gt;_</strong><span>Code Workbench · 设置</span></div>
+<div class="settings"><nav aria-label="设置分类">
+<button data-page="general">常规</button><button data-page="appearance">外观</button><button data-page="workspace">工作空间</button><button data-page="keys">快捷键</button><button data-page="updates" aria-current="page">关于与更新</button>
+</nav><main>
+<div id="general" hidden><h1>常规</h1><section id="preferences"></section><p>仅接收试用版更新。下载完成后由你确认重启时间。</p><h2>任务通知</h2><section><label><input type="checkbox" id="notifications" disabled> 后台任务使用 Windows 通知</label></section><p>等待确认、响应结束或出错时静默提醒。仅显示标签编号和状态，点击可返回对话。需允许 Windows 通知。</p></div>
+<div id="appearance" hidden><h1>外观<button id="resetAppearance">恢复默认</button></h1>
+<section><label>界面主题<select id="theme"><option value="graphite">石墨深灰</option><option value="midnight">午夜蓝</option></select></label>
+<div class="row colors">强调颜色<div><button data-color="blue" aria-label="晴蓝"></button><button data-color="mint" aria-label="薄荷绿"></button><button data-color="violet" aria-label="紫罗兰"></button><button data-color="amber" aria-label="琥珀"></button><button data-color="rose" aria-label="玫瑰粉"></button></div>
+<select hidden id="accent" aria-label="强调颜色"><option>blue</option><option>mint</option><option>violet</option><option>amber</option><option>rose</option></select></div>
+<label>界面字号<select id="font"><option value="12">12 px</option><option value="13">13 px</option><option value="14">14 px</option><option value="15">15 px</option><option value="16">16 px</option></select></label>
+<label>界面密度<select id="density"><option value="standard">标准</option><option value="compact">紧凑</option></select></label>
+<label>显示底部状态栏<input type="checkbox" id="statusBar"></label><label>显示标签页图标<input type="checkbox" id="tabIcons"></label></section>
+<p id="saveHint">更改立即应用于所有工作台窗口并自动保存。聊天内容沿用插件的显示设置。</p></div>
+<div id="workspace" hidden><h1>工作空间</h1><section><label>启动时恢复上次工作现场<input id="resume" type="checkbox" disabled></label><label>自动保存布局（关闭后删除自动快照）<input id="autosave" type="checkbox" disabled></label><label>保存纯文本草稿<input id="drafts" type="checkbox" disabled></label></section>
+<p id="recoveryHint">工作现场使用 Windows 当前用户密钥在本机加密。仅恢复输入框文字，不恢复附件，也不会自动发送。关闭草稿保存将清除保存的草稿。</p><br><section><label>展开侧边栏<input type="checkbox" id="showSidebar"></label><label>在会话下方显示项目和分屏<input type="checkbox" id="projects"></label></section><p>窄窗口会暂时收起侧栏。拖动侧栏右边缘调整宽度，双击恢复默认宽度。</p></div>
+<div id="keys" hidden><h1>快捷键</h1><section id="keyList"></section></div>
+<div id="updates"><h1>关于与更新<span>Windows 试用版</span><span>Claude Code <b id="cliVersion">检测中…</b></span></h1>
+<section><div class="row"><div class="description"><strong>当前版本</strong><span id="current"></span><div id="detail" aria-live="polite"></div><progress id="progress" aria-label="下载进度" hidden></progress><small id="error" role="alert" hidden></small></div><button id="action" class="primary" hidden></button><button id="release">打开发布页面</button></div>
+<label>启动时和每 30 分钟自动检查更新<input type="checkbox" id="autoCheck"></label>
+<label>发现新版后自动下载<input type="checkbox" id="autoDownload"></label>
+<label>下载完成后在顶栏显示「重启更新」<input type="checkbox" id="remind"></label></section>
+<details hidden><summary>查看更新日志</summary><pre></pre></details>
+<footer>仅接收试用版更新。下载不会打断对话，确认后才会重启安装。<button id="manageUpdates">自动更新设置</button></footer></div></main></div>
+<dialog aria-labelledby="updateTitle" aria-describedby="restartHint">
+<header><h2 id="updateTitle"></h2><span id="since"></span></header>
+<div id="changes" tabindex="0" aria-label="版本更新内容"></div>
+<footer><span id="restartHint">请先保存草稿。确认后将等待任务结束再重启，并尝试恢复窗口、分屏和已保存的会话。</span><button id="later" autofocus>稍后</button><button id="confirm" class="primary">重启以更新</button></footer>
+</dialog>
+<script src="appearance.js"></script><script src="about.js"></script></html>

@@ -1,0 +1,35 @@
+const {app,BrowserWindow,safeStorage}=require('electron');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.resolve(process.argv[2]);
+const profile=fs.mkdtempSync(path.join(app.getPath('temp'),'cw-recovery-'));
+app.setPath('userData',profile);require('./smoke-hidden.cjs')(root);app.on('window-all-closed',()=>{});
+async function wait(fn){for(let n=0;n<750;n++){if(await fn())return;await new Promise(r=>setTimeout(r,35))}throw Error(String(fn))}
+app.whenReady().then(async()=>{
+ const server=require('node:http').createServer((_,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end('<div contenteditable="plaintext-only" class="richInputEditable"></div>')});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ let configure;
+ const open=()=>require(path.join(root,'windows.cjs')).workspace(async()=>new URL(`http://127.0.0.1:${server.address().port}/sessions/new?workingDir=D%3A%5Cmock&pair=private-test`),()=>false,()=>{},{attach(){},onRecovery(fn){configure=fn}});
+ const file=path.join(profile,'workspace.bin');let w=await open();
+ const views=()=>w.contentView.children.filter(v=>v.ready),js=s=>w.webContents.executeJavaScript(s);
+ const key=k=>w.webContents.emit('before-input-event',{preventDefault(){}},{control:true,type:'keyDown',shift:k!=='s',key:k});
+ const text=v=>v.webContents.executeJavaScript('document.querySelector(".richInputEditable").innerText');
+ const put=async(v,s)=>{await v.webContents.executeJavaScript('document.querySelector(".richInputEditable").focus()');await v.webContents.insertText(s)};
+ await wait(()=>views().length===1);await put(views()[0],'甲稿');w.webContents.send('command',{action:'right',id:1});await wait(()=>views().length===2);
+ await put(views()[1],'乙稿');const tree=await js('workspaceTree()');
+ await new Promise(r=>setTimeout(r,700));assert.ok(fs.existsSync(file),'protected checkpoint');
+ const raw=fs.readFileSync(file);assert.ok(!raw.includes('甲稿'));const decoded=safeStorage.decryptString(raw);assert.ok(!decoded.includes('private-test'));assert.ok(decoded.includes('甲稿')&&decoded.includes('乙稿'));
+ w.close();await wait(()=>w.isDestroyed());w=await open();await wait(()=>views().length===2);
+ assert.deepEqual(await js('workspaceTree()'),tree);
+ await wait(async()=>JSON.stringify(await Promise.all(views().map(text)))===JSON.stringify(['甲稿','乙稿']));
+ w.webContents.send('command',{action:'close',id:2});await wait(()=>views().length===1);key('T');await wait(()=>views().length===2);await wait(async()=>await text(views()[1])==='乙稿');
+ const windows=()=>BrowserWindow.getAllWindows().filter(v=>!v.standby);
+ w.webContents.send('command',{action:'window'});await wait(()=>windows().length===2);
+ const second=windows().find(v=>v!==w);await wait(()=>second.contentView.children.some(v=>v.ready));await put(second.contentView.children.find(v=>v.ready),'窗口草稿');second.close();await wait(()=>second.isDestroyed());key('N');
+ await wait(()=>windows().length===2);const back=windows().find(v=>v!==w);await wait(()=>back.contentView.children.some(v=>v.ready));await wait(async()=>await text(back.contentView.children.find(v=>v.ready))==='窗口草稿');
+ assert.equal(typeof configure,'function');
+ configure({autosave:false});assert.ok(!fs.existsSync(file));key('s');await wait(()=>fs.existsSync(file));
+ configure({resume:false});assert.ok(fs.existsSync(file),'Changing resume should preserve a manual save');
+ configure({resume:false,drafts:false,autosave:false});
+ assert.ok(!fs.existsSync(file));back.close();w.close();await wait(()=>w.isDestroyed());w=await open();await wait(()=>views().length===1);assert.equal(await text(views()[0]),'');
+ console.log('Encrypted autosave, independent drafts, normal restart, reopen tab/window and opt-out OK');server.close();app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1)});

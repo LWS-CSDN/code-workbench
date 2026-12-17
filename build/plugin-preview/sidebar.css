@@ -1,0 +1,38 @@
+#workspace{display:flex;flex:1;overflow:hidden}
+aside{display:flex;flex:none;background:var(--panel);width:240px}
+#rail,#sidePanel{display:flex;flex-direction:column;border-right:1px solid var(--line)}
+#rail{flex:0 0 44px;align-items:center;gap:6px;padding:7px 0;background:var(--base)}
+aside svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+aside button{padding:0;display:flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
+#rail button{width:32px;height:32px}#rail svg{width:20px;height:20px}
+#newChat{color:var(--accent);border:1px solid var(--line)}#sideSettings{margin-top:auto}
+#sidePanel{position:relative;flex:1;padding:0 8px 8px}
+.sideTitle{height:36px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;font-weight:600}
+#fold{width:24px;height:24px}.muted{font-size:12px;color:var(--muted);font-weight:400;margin-top:5px}
+#sessionToggle{justify-content:flex-start;gap:4px;padding:0 4px}#sessionToggle svg{width:14px}#sessionToggle[aria-expanded=false] svg{transform:rotate(-90deg)}
+#count{margin-left:auto;font:12px Consolas;background:var(--hover);padding:2px 6px;border-radius:6px}
+.searchBox{display:flex;flex:none;align-items:center;gap:6px;height:30px;border:1px solid var(--line);background:var(--base);border-radius:var(--radius);padding:0 7px;color:var(--muted)}
+.searchBox svg{width:15px}.searchBox:focus-within{border-color:var(--accent)}
+#search{flex:1;background:none;border:none;color:inherit;font:inherit;outline:none;padding:0}#search::placeholder{color:var(--muted)}
+#sessions{overflow:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:3px;color:var(--muted);font-size:12px}
+#sessions{font-size:1rem;padding-bottom:6px}
+.sessionRow{position:relative;flex:none}
+#sessions [data-action=session]{display:block;text-align:left;width:100%;padding:0 26px 0 11px;height:calc(3em + 11px);color:var(--text)}
+#sessions span,#sessions small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sessions small{font-size:.85em;color:var(--muted);margin-top:1px}
+#sessions [aria-current=true],#toggleSide[aria-expanded=true]{background:var(--selected);color:var(--accent);box-shadow:inset 2px 0 var(--accent)}
+#sessions [aria-current=true] small{color:var(--text)}
+#sessions [data-action=close-session]{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:20px;height:20px;font-size:16px}
+.sessionRow:not(:hover):not(:focus-within) [data-action=close-session]{opacity:0;pointer-events:none}
+#showHistory,#settingsLink,#createChat{justify-content:flex-start;gap:7px;padding:0 8px;height:34px}
+#showHistory{margin-top:6px}#showHistory svg:last-child,#createChat kbd{margin-left:auto}
+#settingsLink{margin-top:auto;border-top:1px solid var(--line);border-radius:0}
+#sidePanel #createChat{background:var(--primary);color:var(--ink);font-weight:600;margin:4px 0 10px}
+#createChat:hover{filter:brightness(1.09)}#createChat kbd{font:11px Consolas;opacity:.8}
+#sidePanel{container-type:inline-size} @container(max-width:150px){#createChat kbd,#showHistory svg:last-child{display:none}}
+[data-density=compact] #sessions [data-action=session]{height:calc(3em + 3px)}
+[data-density=compact] .sideTitle{height:29px}
+[data-projects=false] #sessions small{display:none}
+[data-projects=false] #sessions [data-action=session]{height:calc(2em + 8px)}
+#grip{position:absolute;right:-1px;top:0;bottom:0;width:5px;cursor:col-resize;touch-action:none}
+#grip:hover,#grip.drag{background:var(--accent)}

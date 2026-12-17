@@ -1,0 +1,47 @@
+const {app,Menu,dialog,BrowserWindow}=require('electron');
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const root=path.resolve(process.argv[2]);
+app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'cw-tabs-')));
+require('./smoke-hidden.cjs')(root);
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function wait(fn){for(let i=0;i<150;i++){if(await fn())return;await pause(40)}throw Error(String(fn))}
+app.whenReady().then(async()=>{
+ let popup,confirmations=0,accept=false;
+ Menu.prototype.popup=function(){popup=this};
+ dialog.showMessageBox=async(_,options)=>{assert.equal(options.cancelId,0);confirmations++;return {response:accept?1:0}};
+ const server=require('node:http').createServer((_,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end('<title>完整的会话名称</title>')});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const w=await require(path.join(root,'windows.cjs')).workspace(async()=>new URL(`http://127.0.0.1:${server.address().port}/sessions/test?workingDir=D%3A%5Cwork&pair=secret`),()=>false,()=>{},{attach(){}});
+ const js=s=>w.webContents.executeJavaScript(s),cmd=(action,id)=>w.webContents.send('command',{action,id});
+ const state=()=>js(`Array.from(document.querySelectorAll('.pane'),p=>[p.tabs,p.active])`);
+ const expect=async value=>wait(async()=>JSON.stringify(await state())===JSON.stringify(value));
+ async function menu(n){popup=null;await js(`document.querySelectorAll('.tabs [data-action=select]')[${n}].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))`);await wait(()=>popup);return popup.items}
+ const pick=(items,label)=>{const item=items.find(i=>i.label===label);assert.ok(item?.enabled,label);item.click()};
+ await wait(()=>w.contentView.children.some(v=>v.ready));
+ const single=await menu(0);
+ assert.deepEqual(single.slice(0,5).map(i=>i.label),['关闭(&C)','关闭其他标签页(&O)','关闭所有标签页(&A)','关闭右侧标签页','关闭左侧标签页']);
+ assert.deepEqual(single.slice(0,5).map(i=>i.enabled),[true,false,true,false,false]);
+ assert.equal(single[0].accelerator,'Ctrl+F4');
+ await js(`document.querySelector('.tabs [data-action=select]').dispatchEvent(new MouseEvent('mouseenter'))`);
+ await wait(()=>js(`document.querySelector('.tabs [data-action=select]').title===${JSON.stringify('完整的会话名称\nD:\\work')}`));
+ for(let i=0;i<3;i++)cmd('tab',1);
+ await expect([[[1,2,3,4],4]]);cmd('right',4);await expect([[[1,2,3,4],4],[[5],5]]);
+ let items=await menu(1);await expect([[[1,2,3,4],4],[[5],5]]);
+ pick(items,'关闭右侧标签页');await wait(()=>confirmations===1);await expect([[[1,2,3,4],4],[[5],5]]);
+ accept=true;pick(await menu(1),'关闭右侧标签页');await expect([[[1,2],2],[[5],5]]);
+ pick(await menu(1),'关闭左侧标签页');await expect([[[2],2],[[5],5]]);assert.equal(confirmations,2);
+ cmd('tab',2);cmd('tab',2);await expect([[[2,6,7],7],[[5],5]]);
+ pick(await menu(1),'关闭其他标签页(&O)');await expect([[[6],6],[[5],5]]);
+ cmd('tab',6);await expect([[[6,8],8],[[5],5]]);await js(`document.querySelectorAll('.tabs')[1].querySelector('[data-action=select]').click()`);
+ pick(await menu(0),'关闭所有标签页(&A)');await expect([[[9],9],[[5],5]]);assert.equal(confirmations,4);
+ assert.equal(await js(`document.querySelector('.pane.current').active`),5,'preserve focused split');
+ cmd('tab',9);cmd('tab',9);await expect([[[9,10,11],11],[[5],5]]);
+ await js(`document.querySelector('.tabs [data-action=select]').click()`);
+ w.webContents.emit('before-input-event',{preventDefault(){}},{control:true,type:'keyDown',key:'F4'});await expect([[[10,11],10],[[5],5]]);
+ await wait(()=>w.contentView.children.filter(v=>v.ready).length===3);
+ const before=w.contentView.children.filter(v=>v.ready);pick(await menu(1),'在新窗口中打开');
+ await expect([[[10],10],[[5],5]]);const other=BrowserWindow.getAllWindows().find(v=>v!==w&&!v.standby);
+ assert.ok(other.contentView.children.some(v=>before.includes(v)));
+ console.log('Tab menu, tooltip, cancel, scoped close, adjacent selection, Ctrl+F4 and native transfer OK');
+ server.close();app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1)});
