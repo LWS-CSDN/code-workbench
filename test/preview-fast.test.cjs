@@ -10,6 +10,18 @@ test('explicit speed selection validates targets and skips unchanged modes',asyn
  }
  await assert.rejects(fast.set(model,'off','max',()=>true));assert.equal(calls.length,0);
 });
+test('choosing a speed while off only changes the next toggle for this model',async()=>{
+ const {fast,calls}=setup();
+ assert.equal(typeof fast.choose,'function');
+ assert.equal((await fast.choose(model,'off','ultra',()=>true)).mode,'off');
+ await fast.choose(model,'off','on',()=>false);
+ await assert.rejects(fast.choose(model,'off','off',()=>true));
+ assert.ok(!calls.some(c=>c.length===4));
+ assert.equal((await fast.toggle(model,'off',()=>true)).mode,'ultra');
+ assert.equal((await fast.choose(model,'ultra','on',()=>true)).mode,'on');
+ await fast.toggle(model,'on',()=>true);
+ assert.equal((await fast.toggle(model,'off',()=>true)).mode,'on');
+});
 function setup(){
  const calls=[];let mode='off',ignore=false;
  const fast=createFast(async args=>{
@@ -33,9 +45,9 @@ test('cancel, stale state and failed readback never falsely report a change',asy
  assert.equal((await fast.toggle(model,'off',()=>true)).mode,'ultra');
  assert.ok(!calls.some(c=>c.length===4));
  assert.equal((await fast.toggle(model,'ultra',()=>true)).mode,'off');
- assert.equal((await fast.toggle(model,'off',()=>true)).mode,'on');
- assert.deepEqual(calls.slice(-2),[['claude','fast',model,'on'],['claude','fast',model]]);
- ignore();await assert.rejects(fast.toggle(model,'on',()=>true));
+ assert.equal((await fast.toggle(model+':high','off',()=>true)).mode,'ultra');
+ assert.deepEqual(calls.slice(-2),[['claude','fast',model,'ultra'],['claude','fast',model]]);
+ ignore();await assert.rejects(fast.toggle(model,'ultra',()=>true));
 });
 test('concurrent windows cannot toggle twice or overwrite an external update',async()=>{
  const {fast,calls,set}=setup();let release;

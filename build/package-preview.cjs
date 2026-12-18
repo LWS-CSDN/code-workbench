@@ -35,4 +35,4 @@ require('node:child_process').execFileSync(compiler,['/nologo','/codepage:65001'
   '/r:System.Windows.Forms.dll','/out:'+path.resolve(app,'PreviewUpgrade.exe'),path.join(__dirname,'PreviewUpgrade.cs')],{stdio:'inherit'});
 require('node:child_process').execFileSync(compiler,['/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+',
   '/out:'+path.resolve(app,'Terminal.exe'),path.join(__dirname,'Terminal.cs')],{stdio:'inherit'});
-fs.writeFileSync(path.join(app,'package.json'),JSON.stringify({name:'code-workbench-plugin-preview',version:'0.4.38-preview.1',main:'main.cjs'}));
+fs.writeFileSync(path.join(app,'package.json'),JSON.stringify({name:'code-workbench-plugin-preview',version:'0.4.39-preview.1',main:'main.cjs'}));

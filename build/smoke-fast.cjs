@@ -5,7 +5,7 @@ app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'cw-fast-'))
 require('./smoke-hidden.cjs')(root);
 const cp=require('node:child_process'),{promisify}=require('node:util');
 const model='codex/gpt-6.3-astra',calls=[];
-let state='off',accept=false,dialogs=0;
+let state='off',choice=1,dialogs=0,menus=0;
 // Replace the promisified command before fast.cjs loads. No real Magpie writes.
 const original=cp.execFile;
 cp.execFile=function(){throw Error('Unexpected command')};
@@ -17,7 +17,12 @@ cp.execFile[promisify.custom]=async(file,args,options)=>{
  return {stdout:`${model}: ${state} · magpie claude fast`};
 };
 require(path.join(root,'fast.cjs'));cp.execFile=original;
-dialog.showMessageBox=async(win,opts)=>{assert.equal(opts.defaultId,0);assert.ok(opts.message.includes(model));assert.equal(opts.buttons.length,4);dialogs++;if(dialogs===5)state='ultra';return {response:accept?[2,3,1][calls.length]:0}};
+dialog.showMessageBox=async()=>{dialogs++;return {response:0}};
+require('electron').Menu.prototype.popup=function({callback}){
+ assert.deepEqual(this.items.map(i=>i.label),['快速','超快']);menus++;
+ if(choice!==null)this.items[choice].click();
+ callback();
+};
 async function wait(fn){for(let i=0;i<400;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50))}throw Error(String(fn))}
 app.whenReady().then(async()=>{
  const server=require('node:http').createServer((_,res)=>{res.setHeader('Content-Type','text/html');res.end(`<button><span class="composer-tag-full" data-cw-model="${model}:xhigh">GPT</span></button>`)});
@@ -28,14 +33,20 @@ app.whenReady().then(async()=>{
  const js=s=>wc.executeJavaScript(s);await wait(()=>js(`document.querySelector('#cw-fast')?.dataset.mode==='off'`));return {js,wc}}
  const a=await editor(w);a.wc.debugger.attach();await a.wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});w.webContents.send('command',{action:'window'});
  const second=()=>BrowserWindow.getAllWindows().find(v=>!v.standby&&v!==w);await wait(second);const b=await editor(second());
- async function click(){a.wc.focus();await a.js(`document.querySelector('#cw-fast').focus()`);for(const type of ['keyDown','keyUp'])await a.wc.debugger.sendCommand('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:type==='keyDown'?'\r':''})}
+ async function click(button='left'){
+  a.wc.focus();const {x,y}=await a.js(`(()=>{const r=document.querySelector('#cw-fast').getBoundingClientRect();return {x:r.left+10,y:r.top+10}})()`);
+  for(const type of ['mousePressed','mouseReleased'])await a.wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,x,y,button,clickCount:1});
+  await wait(()=>a.js(`!document.querySelector('#cw-fast').disabled`));assert.equal(dialogs,0);
+ }
+ const synced=mode=>wait(()=>b.js(`document.querySelector('#cw-fast').dataset.mode==='${mode}'`));
  assert.equal(BrowserWindow.fromWebContents(a.wc.tabShell),w);
- await a.js(`document.querySelector('#cw-fast').click()`);assert.equal(dialogs,0);await click();await wait(()=>dialogs===1);await wait(()=>a.js(`!document.querySelector('#cw-fast').disabled`));assert.deepEqual(calls,[]);
- accept=true;await click();await wait(()=>b.js(`document.querySelector('#cw-fast').dataset.mode==='on'`));assert.deepEqual(calls,['on']);
- await click();await wait(()=>b.js(`document.querySelector('#cw-fast').dataset.mode==='ultra'`));
- await click();await wait(()=>b.js(`document.querySelector('#cw-fast').dataset.mode==='off'`));assert.deepEqual(calls,['on','ultra','off']);
- accept=false;await click();await wait(()=>dialogs===5);await wait(()=>a.js(`!document.querySelector('#cw-fast').disabled`));
- assert.equal(await a.js(`document.querySelector('#cw-fast').dataset.mode`),'ultra','cancel re-reads shared speed');
+ await a.js(`document.querySelector('#cw-fast').click()`);assert.deepEqual(calls,[]);
+ await click();await synced('on');assert.deepEqual(calls,['on']);
+ await click('right');await synced('ultra');
+ await click();await synced('off');await click();await synced('ultra');
+ choice=null;await click('right');await click();await synced('off');
+ choice=0;await click('right');assert.equal(menus,3);assert.equal(state,'off');
+ await click();await synced('on');assert.deepEqual(calls,['on','ultra','off','ultra','off','on']);
  await a.js(`document.querySelector('span').dataset.cwModel='opus'`);await wait(()=>a.js(`!document.querySelector('#cw-fast')`));
  server.close();console.log('Fast mode trusted clicks, cancellation, two windows, model switch OK');app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});
