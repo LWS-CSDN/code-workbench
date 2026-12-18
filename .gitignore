@@ -5,5 +5,6 @@ release/
 /.idea/
 /.claude/
 /docs/superpowers/
+/.superpowers/brainstorm/
 *.log
 .env*

@@ -27,7 +27,7 @@ function workspace(nextURL,allowed,stop,updates){
       if(old?.draft&&old.session===r.session&&old.dir===r.dir)r.draft=old.draft;
     }
   }
-  const hud=require('./snap-overlay.cjs')();
+  const hud=require('./snap-overlay.cjs')(removeFallback);
   const {screen}=require('electron'),{desktop}=require('./snap.js');
   let serial=restore?.serial||0, highlighted,previewTicket=0,dragOwner;
   const snapshots=new Map();
@@ -60,9 +60,14 @@ function workspace(nextURL,allowed,stop,updates){
     saved.save(version,state,journal.save()?journal.checkpoint:undefined);
     return ()=>saved.clear();
   });
+  function removeFallback(){
+    if(!highlighted||highlighted.win.isDestroyed())return;
+    for(const layer of highlighted.layers)highlighted.win.contentView.removeChildView(layer);
+    highlighted.layers=[];
+  }
   function clearHighlight(keepHud=false){
     if(!keepHud)hud.hide();
-    if(highlighted && !highlighted.win.isDestroyed())for(const layer of highlighted.layers)highlighted.win.contentView.removeChildView(layer);
+    removeFallback();
     highlighted=null;
   }
   async function create(incoming,prior,stage){
@@ -77,6 +82,7 @@ function workspace(nextURL,allowed,stop,updates){
       win.setMinimumSize(Math.min(430,bounds.width),Math.min(400,bounds.height));
       win.setBounds(bounds);
     }
+    if(process.platform==='win32')require('./window-snap.cjs')(win,screen,hud,place);
     place(incoming?.snapBounds);
     win.removeMenu();
     const shell=win.webContents,views=new Map();
@@ -148,10 +154,7 @@ function workspace(nextURL,allowed,stop,updates){
       if(highlighted?.win===win&&highlighted.key===key)return;
       clearHighlight(true);
       const {x,y,width:w,height:h}=bounds;
-      if(w>42&&h>28){
-        const origin=win.getContentBounds(),width=Math.min(w,172),height=Math.min(h,92);
-        hud.show({x:origin.x+x+Math.round((w-width)/2),y:origin.y+y+Math.round((h-height)/2),width,height},rect.ratio,false,!!rect.vertical);
-      }else hud.hide();
+      // Native views cover the first frame while the transparent HUD is loading.
       const boxes=[[x,y,w,h]];
       if(w>5&&h>5)boxes.push([x,y,w,3],[x,y+h-3,w,3],[x,y,3,h],[x+w-3,y,3,h]);
       const visible=layers.slice(0,boxes.length);
@@ -161,6 +164,10 @@ function workspace(nextURL,allowed,stop,updates){
         layer.setBounds({x,y,width,height});win.contentView.addChildView(layer);
       });
       highlighted={win,layers:visible,key};
+      if(w>42&&h>28){
+        const origin=win.getContentBounds();
+        hud.show({x:origin.x+x,y:origin.y+y,width:w,height:h},rect.ratio,false,!!rect.vertical,win);
+      }else hud.hide();
     });
     shell.ipc.on('outside',(_, {id,x,y,drop})=>{
       if(win.isDestroyed()||!views.has(id))return;
