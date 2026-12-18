@@ -16,7 +16,7 @@ function installFastControl(){
     const mode=state.error?'unknown':state.mode,active=mode==='on'||mode==='ultra';
     button.hidden=false;button.dataset.mode=mode;
     button.style.color=active?'#fbbf24':'#9299a6';button.style.background=active?'rgba(251,191,36,.13)':'transparent';
-    const label=state.error?'无法确认 Magpie 状态，点击重试':`闪电模式：${mode==='ultra'?'超快':active?'开启':'关闭'} · ${state.model}（同模型共享）`;
+    const label=state.error?'无法确认 Magpie 状态，点击重试':`闪电模式：${mode==='ultra'?'超快':active?'快速':'关闭'} · ${state.model}（同模型共享）`;
     button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',state.error?'mixed':String(active));
   }
   button.addEventListener('mousedown',e=>e.preventDefault());

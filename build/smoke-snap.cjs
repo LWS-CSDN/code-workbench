@@ -1,0 +1,60 @@
+const {app,BrowserWindow,screen}=require('electron'),path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
+const root=path.resolve(process.argv[2]);app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'cw-snap-')));
+require('./smoke-hidden.cjs')(root,{drag:true});
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function wait(fn){for(let i=0;i<400;i++){if(await fn())return;await pause(40)}throw Error(String(fn))}
+app.whenReady().then(async()=>{
+ const w=await require(path.join(root,'windows.cjs')).workspace(async()=>new URL('data:text/html,<textarea>draft</textarea>'),()=>false,()=>{},{attach(){}});
+ const wc=w.webContents,js=s=>wc.executeJavaScript(s),views=()=>w.contentView.children.filter(v=>v.ready);
+ await wait(()=>views().length===1);const first=views()[0];wc.send('command',{action:'tab',id:1});await wait(()=>views().length===2);
+ const mouse=async(type,x,y)=>{wc.sendInputEvent({type,x,y,button:'left',clickCount:1,modifiers:type==='mouseUp'?[]:['leftButtonDown']});await pause(100)};
+ async function start(){const [x,y]=await js(`(()=>{const b=document.querySelector('[data-tab-id="1"]').getBoundingClientRect();return [Math.round(b.x+8),Math.round(b.y+12)]})()`);await mouse('mouseDown',x,y);await mouse('mouseMove',x+14,y)}
+ const [x,y]=await js(`(()=>{const r=document.querySelector('.slot').getBoundingClientRect();return [Math.round(r.right-22),Math.round(r.y+r.height*.24)]})()`);
+ await start();await wait(()=>BrowserWindow.getAllWindows().some(v=>v.snapOverlay));await mouse('mouseMove',x,y);await wait(()=>w.contentView.children.some(v=>!v.webContents&&v.getBounds().width>5));
+ const shade=()=>w.contentView.children.find(v=>!v.webContents)?.getBounds();
+ assert.ok(Math.abs(shade().width-(await js(`main.getBoundingClientRect().width`)/3-3))<2,'one third preview');
+ const overlay=()=>BrowserWindow.getAllWindows().find(win=>win.snapOverlay);
+ await wait(()=>overlay()?.webContents.executeJavaScript(`document.body.innerText.includes('33%')`));
+ await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);await mouse('mouseUp',x,y);await wait(()=>!shade());assert.equal(await js(`main.querySelectorAll('.pane').length`),1);
+ await start();await mouse('mouseMove',x,y);await wait(()=>shade()?.width>5);const preview=shade();await mouse('mouseUp',x,y);
+ await wait(()=>js(`main.querySelectorAll('.pane').length===2`));
+ const actual=await js(`document.querySelector('[data-tab-id="1"]').closest('.pane').getBoundingClientRect().width`);assert.ok(Math.abs(actual-preview.width)<2);
+ const area=screen.getPrimaryDisplay().workArea,origin=w.getContentBounds();
+ const edge={id:1,x:area.x-origin.x+1,y:area.y-origin.y+Math.floor(area.height/2)};
+ await start();
+ await mouse('mouseMove',edge.x,edge.y);
+ await wait(()=>overlay()?.webContents.executeJavaScript(`document.body.classList.contains('screen')`));
+ wc.sendInputEvent({type:'keyDown',keyCode:'Escape'});wc.sendInputEvent({type:'keyUp',keyCode:'Escape'});await pause(150);
+ await mouse('mouseUp',edge.x,edge.y);
+ assert.ok(views().includes(first),'Esc prevents desktop detachment');
+ assert.equal(await js('main.querySelectorAll(".pane").length'),2);
+ wc.ipc.emit('outside',{}, {...edge,drop:false});
+ await wait(()=>overlay()?.webContents.executeJavaScript(`document.body.innerText.includes('50%')`));
+ const expected=overlay().getBounds();assert.ok(Math.abs(expected.width-area.width/2)<2);assert.ok(Math.abs(expected.height-area.height)<2);
+ wc.ipc.emit('outside',{}, {...edge,drop:true});
+ const destination=()=>BrowserWindow.getAllWindows().find(win=>win!==w&&win.contentView.children.includes(first));
+ await wait(()=>destination()&&!destination().incomingTabs.size);
+ for(const k of ['x','y','width','height'])assert.ok(Math.abs(destination().getBounds()[k]-expected[k])<=2,k);
+ assert.equal(await first.webContents.executeJavaScript('document.querySelector("textarea").value'),'draft');
+ const snapped=destination(),sender=snapped.webContents;
+ const back=await js(`(()=>{const r=document.querySelector('.slot').getBoundingClientRect();return [Math.round(r.x+12),Math.round(r.y+r.height*.76)]})()`);
+ const from=snapped.getContentBounds(),to=w.getContentBounds();
+ const point={id:1,x:to.x+back[0]-from.x,y:to.y+back[1]-from.y};
+ sender.ipc.emit('outside',{}, {...point,drop:false});
+ await wait(()=>overlay()?.webContents.executeJavaScript(`document.body.innerText.includes('67%')`));
+ const cross=shade();sender.ipc.emit('outside',{}, {...point,drop:true});
+ await wait(()=>snapped.isDestroyed()&&views().includes(first));
+ assert.ok(Math.abs(await js(`document.querySelector('[data-tab-id="1"]').closest('.pane').getBoundingClientRect().width`)-cross.width)<2);
+ const corner={...edge,y:area.y-origin.y+1};
+ wc.ipc.emit('outside',{}, {...corner,drop:false});
+ await wait(()=>overlay()?.webContents.executeJavaScript(`document.body.innerText.includes('25%')`));
+ const quarterPreview=overlay().getBounds();
+ wc.ipc.emit('outside',{}, {...corner,drop:true});await wait(()=>destination()&&!destination().incomingTabs.size);
+ const quarter=destination().getBounds();
+ for(const k of ['width','height']){
+   assert.ok(Math.abs(quarterPreview[k]-Math.round(area[k]/2))<=2,'DPI rounding');
+   assert.ok(Math.abs(quarter[k]-quarterPreview[k])<=2,'corner matches preview');
+ }
+ assert.ok(!first.webContents.isDestroyed());
+ console.log('Snap: one third, label, Esc, preview geometry, cross-window 67%, quarter, display edge and original view OK');app.exit(0);
+}).catch(e=>{console.error(e);app.exit(1)});

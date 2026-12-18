@@ -17,7 +17,7 @@ cp.execFile[promisify.custom]=async(file,args,options)=>{
  return {stdout:`${model}: ${state} · magpie claude fast`};
 };
 require(path.join(root,'fast.cjs'));cp.execFile=original;
-dialog.showMessageBox=async(win,opts)=>{assert.equal(opts.defaultId,0);assert.ok(opts.message.includes(model));dialogs++;return {response:accept?1:0}};
+dialog.showMessageBox=async(win,opts)=>{assert.equal(opts.defaultId,0);assert.ok(opts.message.includes(model));assert.equal(opts.buttons.length,4);dialogs++;if(dialogs===5)state='ultra';return {response:accept?[2,3,1][calls.length]:0}};
 async function wait(fn){for(let i=0;i<400;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50))}throw Error(String(fn))}
 app.whenReady().then(async()=>{
  const server=require('node:http').createServer((_,res)=>{res.setHeader('Content-Type','text/html');res.end(`<button><span class="composer-tag-full" data-cw-model="${model}:xhigh">GPT</span></button>`)});
@@ -32,7 +32,10 @@ app.whenReady().then(async()=>{
  assert.equal(BrowserWindow.fromWebContents(a.wc.tabShell),w);
  await a.js(`document.querySelector('#cw-fast').click()`);assert.equal(dialogs,0);await click();await wait(()=>dialogs===1);await wait(()=>a.js(`!document.querySelector('#cw-fast').disabled`));assert.deepEqual(calls,[]);
  accept=true;await click();await wait(()=>b.js(`document.querySelector('#cw-fast').dataset.mode==='on'`));assert.deepEqual(calls,['on']);
- await click();await wait(()=>b.js(`document.querySelector('#cw-fast').dataset.mode==='off'`));assert.deepEqual(calls,['on','off']);
+ await click();await wait(()=>b.js(`document.querySelector('#cw-fast').dataset.mode==='ultra'`));
+ await click();await wait(()=>b.js(`document.querySelector('#cw-fast').dataset.mode==='off'`));assert.deepEqual(calls,['on','ultra','off']);
+ accept=false;await click();await wait(()=>dialogs===5);await wait(()=>a.js(`!document.querySelector('#cw-fast').disabled`));
+ assert.equal(await a.js(`document.querySelector('#cw-fast').dataset.mode`),'ultra','cancel re-reads shared speed');
  await a.js(`document.querySelector('span').dataset.cwModel='opus'`);await wait(()=>a.js(`!document.querySelector('#cw-fast')`));
  server.close();console.log('Fast mode trusted clicks, cancellation, two windows, model switch OK');app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1)});

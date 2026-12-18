@@ -36,8 +36,9 @@ app.whenReady().then(async()=>{
       if(r.width>5){
         assert.equal(overlay.length,5,'fill and four visible outline edges');
         const expected=await js(`(()=>{const p=document.elementFromPoint(${x},${y})?.closest('.pane')||[...document.querySelectorAll('.pane')].find(p=>{const r=p.getBoundingClientRect();return r.left<=${x}&&r.right>${x}&&r.top<=${y}&&r.bottom>${y}});const r=p.getBoundingClientRect();return [r.width,r.height]})()`);
-        assert.ok([1,0.5].some(n=>Math.abs(expected[0]*n-r.width)<=4));
-        assert.ok([1,0.5].some(n=>Math.abs(expected[1]*n-r.height)<=4));
+        const sizes=await js(`(()=>{const t=landing(${x},${y},document.querySelector('[data-tab-id="${id}"]').closest('.pane'));return [t.rect.width,t.rect.height]})()`);
+        assert.ok(Math.abs(sizes[0]-r.width)<2&&Math.abs(sizes[1]-r.height)<2,'native preview matches target');
+        assert.ok(expected.every(n=>n>0));
       }
     }
     await mouse('mouseUp',x,y);await pause(300);
@@ -80,7 +81,7 @@ app.whenReady().then(async()=>{
     win.webContents.ipc.off('outside',beforeDrop);
     assert.ok(attachedAt>=droppedAt,'live view attached during drop handler');
     console.log('Native attach ms',Math.round(attachedAt-droppedAt));
-    const destination=()=>BrowserWindow.getAllWindows().find(w=>w!==win&&!w.standby);
+    const destination=()=>BrowserWindow.getAllWindows().find(w=>w!==win&&!w.standby&&!w.snapOverlay);
     await wait(destination,'detached window');
     const other=destination();
     const start=Date.now();

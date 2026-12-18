@@ -1,6 +1,15 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createFast}=require('../build/plugin-preview/fast.cjs');
 const model='codex/gpt-6.3-astra';
+test('explicit speed selection validates targets and skips unchanged modes',async()=>{
+ const {fast,calls}=setup();assert.equal(typeof fast.set,'function');
+ for(const from of ['off','on','ultra'])for(const to of ['off','on','ultra']){
+   const s=setup();s.set(from);
+   assert.equal((await s.fast.set(model,from,to,()=>true)).mode,to);
+   assert.equal(s.calls.filter(c=>c.length===4).length,Number(from!==to));
+ }
+ await assert.rejects(fast.set(model,'off','max',()=>true));assert.equal(calls.length,0);
+});
 function setup(){
  const calls=[];let mode='off',ignore=false;
  const fast=createFast(async args=>{

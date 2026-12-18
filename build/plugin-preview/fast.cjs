@@ -27,14 +27,15 @@ function createFast(command=run){
     pending.set(model,task);
     try{return await task}finally{if(pending.get(model)===task)pending.delete(model)}
   }
-  async function toggle(id,expected,confirm){
+  async function set(id,expected,target,confirm){
+    if(!['off','on','ultra'].includes(target))throw Error('invalid mode');
     const key=typeof id==='string'&&pattern.exec(id)?.[1];
     if(!key||busy.has(key))throw Error('invalid or busy');
     busy.add(key);
     try{
       const before=await read(id,true);
       if(!before||before.mode!==expected)return before;
-      const target=expected==='off'?'on':'off';
+      if(expected===target)return before;
       if(!await confirm(key,target))return before;
       const current=await read(id,true);
       if(current?.mode!==expected)return current;
@@ -44,7 +45,7 @@ function createFast(command=run){
       return after;
     }finally{busy.delete(key)}
   }
-  return {read,toggle};
+  return {read,set,toggle:(id,expected,confirm)=>set(id,expected,expected==='off'?'on':'off',confirm)};
 }
 const client=createFast(),views=new Set();
 function attachFast(wc){
@@ -56,11 +57,14 @@ function attachFast(wc){
       if(expected===undefined)return await client.read(id);
       const owner=BrowserWindow.fromWebContents(wc.tabShell);
       if(!owner||!owner.isFocused()||!wc.isFocused())return null;
-      const result=await client.toggle(id,expected,async(model,target)=>{
-        const action=target==='on'?'开启':'关闭';
-        const {response}=await dialog.showMessageBox(owner,{type:'question',title:'Magpie 闪电模式',message:`${action} ${model} 的闪电模式？`,detail:'会影响所有通过 Magpie 的 Claude Code 使用此模型的会话，包括其他窗口。快速模式可能消耗更多额度。推理强度不会改变。',buttons:['取消',action],defaultId:0,cancelId:0});
-        return response===1&&!wc.isDestroyed()&&!owner.isDestroyed()&&wc.tabShell===owner.webContents&&await wc.executeJavaScript(`document.querySelector('.composer-tag-full')?.dataset.cwModel`)===id;
-      });
+      const modes=['off','on','ultra'],labels=['关闭','快速','超快'];
+      const state=await client.read(id,true);
+      if(!state||state.mode!==expected)return state;
+      const current=async()=>!wc.isDestroyed()&&!owner.isDestroyed()&&wc.tabShell===owner.webContents&&await wc.executeJavaScript(`document.querySelector('.composer-tag-full')?.dataset.cwModel`)===id;
+      if(!await current())return null;
+      const {response}=await dialog.showMessageBox(owner,{type:'question',title:'Magpie 闪电模式',message:`选择 ${state.model} 的闪电模式`,detail:'选择后立即应用到所有通过 Magpie 使用此模型的 Claude Code 窗口。快速和超快可能消耗更多额度，推理强度不变。',buttons:['取消',...labels.map((s,i)=>modes[i]===expected?s+'（当前）':s)],defaultId:0,cancelId:0});
+      if(!response||modes[response-1]===expected)return await client.read(id,true);
+      const result=await client.set(id,expected,modes[response-1],current);
       for(const other of views)if(other!==wc&&!other.isDestroyed())other.send('cw-fast-refresh');
       return result;
     }catch{return {error:true}}

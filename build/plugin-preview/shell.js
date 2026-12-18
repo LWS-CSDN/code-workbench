@@ -113,14 +113,14 @@ function closeTab(p,id){
   other.style.flex=branch.style.flex;branch.replaceWith(other);
   focusPane(other.matches('.pane')?other:other.querySelector('.pane'));sendLayout();
 }
-function split(p,direction,id,restored){
+function split(p,direction,id,restored,share=.5){
   const vertical=['up','down'].includes(direction);
   const branch=document.createElement('div');branch.className='branch'+(vertical?' vertical':'');
   branch.style.flex=p.style.flex;p.style.flex='';p.replaceWith(branch);
   const fresh=pane(),bar=document.createElement('div');bar.className='bar';bar.title='拖动调整大小 · 双击平分';
   if(['left','up'].includes(direction))branch.append(fresh,bar,p);else branch.append(p,bar,fresh);
   function resize(percent){branch.ratio=percent;branch.firstChild.style.flex=`0 0 calc(${percent}% - 3px)`;sendLayout()}
-  resize(restored?.ratio??50);
+  resize(restored?.ratio??(100*(['left','up'].includes(direction)?share:1-share)));
   bar.ondblclick=()=>resize(50);
   bar.onpointerdown=e=>{bar.setPointerCapture(e.pointerId);bar.classList.add('drag')};
   bar.onlostpointercapture=()=>bar.classList.remove('drag');
@@ -146,13 +146,29 @@ function restorePane(p,node){
 
 // The actual chats are native child views, so hit-test the underlying pane geometry
 // and ask the main process to paint a translucent layer above those views.
-function landing(x,y){
+// Removing the last tab of a sibling expands the target before splitting it.
+function afterRemoval(source,pane){
+  if(!source||source===pane||source.tabs.length!==1||source.parentNode===main)return pane.getBoundingClientRect();
+  const parent=source.parentNode;
+  const sibling=parent.firstChild===source?parent.lastChild:parent.firstChild;
+  if(!sibling.contains(pane))return pane.getBoundingClientRect();
+  const {x,y,width,height}=parent.getBoundingClientRect(),box={x,y,width,height};
+  let node=sibling;
+  while(node!==pane){
+    const vertical=node.classList.contains('vertical'),size=vertical?'height':'width',start=vertical?'y':'x';
+    const first=box[size]*node.ratio/100-3;
+    if(node.firstChild.contains(pane)){box[size]=first;node=node.firstChild}
+    else{box[start]+=first+6;box[size]-=first+6;node=node.lastChild}
+  }
+  return box;
+}
+function landing(x,y,source){
   const pane=[...document.querySelectorAll('.pane')].find(p=>{
     const r=p.getBoundingClientRect();return x>=r.left && x<r.right && y>=r.top && y<r.bottom;
   });
   if(!pane)return null;
   const slot=pane.lastChild.getBoundingClientRect();
-  const {x:px,y:py,width,height}=pane.getBoundingClientRect();
+  const {x:px,y:py,width,height}=afterRemoval(source,pane);
   const rect={x:px,y:py,width,height};
   if(y<slot.top){
     const list=pane.querySelector('.tabs');
@@ -165,11 +181,10 @@ function landing(x,y){
   const distances=[dx,1-dx,dy,1-dy];
   const min=Math.min(...distances);
   const side=min<0.26?['left','right','up','down'][distances.indexOf(min)]:null;
-  if(side==='left'||side==='right')rect.width=rect.width/2-3;
-  if(side==='right')rect.x+=rect.width+6;
-  if(side==='up'||side==='down')rect.height=rect.height/2-3;
-  if(side==='down')rect.y+=rect.height+6;
-  return {pane,side,rect};
+  if(!side)return {pane,side,rect};
+  const vertical=side==='up'||side==='down';
+  const share=snapGeometry.portion(vertical?dx:dy);
+  return {pane,side,share,rect:{...snapGeometry.region(rect,side,share,6),ratio:Math.round(100*share),vertical}};
 }
 function moveTab(source,id,target){
   const {pane,side,at}=target;
@@ -181,27 +196,39 @@ function moveTab(source,id,target){
     select(pane,id);return;
   }
   if(source===pane && source.tabs.length===1){
-    source.tabs=[];addTab(source);split(source,side,id);return;
+    source.tabs=[];addTab(source);split(source,side,id,null,target.share);return;
   }
   if(source)closeTab(source,id);
-  if(side)split(pane,side,id);
+  if(side)split(pane,side,id,null,target.share);
   else {pane.tabs.splice(at??pane.tabs.length,0,id);select(pane,id)}
 }
+let cancelDrag;
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&cancelDrag){e.preventDefault();cancelDrag()}},true);
+window.addEventListener('blur',()=>cancelDrag?.());
 function enableDrag(button,source,id){
-  let start,dragging=false;
+  let start,dragging=false,displays;
+  function cancel(){
+    if(!start)return;
+    const pointer=start.pointer;start=null;cancelDrag=null;
+    button.style.opacity='';button.style.cursor='grab';window.workbench.highlight(null);
+    if(button.hasPointerCapture(pointer))button.releasePointerCapture(pointer);
+  }
   button.style.touchAction='none';button.style.cursor='grab';
   button.onpointerdown=e=>{
     if(e.button!==0)return;
-    start={x:e.clientX,y:e.clientY};dragging=false;button.setPointerCapture(e.pointerId);
+    cancelDrag?.();cancelDrag=cancel;displays=null;
+    start={x:e.clientX,y:e.clientY,pointer:e.pointerId};dragging=false;button.setPointerCapture(e.pointerId);
   };
   function update(e,drop){
     const x=e.clientX,y=e.clientY;
     const outside=x<0 || y<0 || x>=innerWidth || y>=innerHeight;
-    let target=landing(x,y);
+    displays??=window.workbench.displays();
+    const point={x:Math.round(displays.origin.x+x),y:Math.round(displays.origin.y+y)};
+    if(outside||displays.areas.some(area=>snapGeometry.desktop(point,area))){window.workbench.outside(id,x,y,drop);return}
+    let target=landing(x,y,source);
     if(source.tabs.length===1 && target?.pane===source && !target.side)target=null;
     window.workbench.highlight(drop?null:target?.rect);
-    if(outside)window.workbench.outside(id,x,y,drop);
-    else if(drop&&target)moveTab(source,id,target);
+    if(drop&&target)moveTab(source,id,target);
   }
   button.onpointermove=e=>{
     if(!start || !button.hasPointerCapture(e.pointerId))return;
@@ -210,12 +237,10 @@ function enableDrag(button,source,id){
   };
   button.onpointerup=e=>{
     if(!start)return;
-    start=null;
+    start=null;cancelDrag=null;
     if(dragging){button.style.opacity='';button.style.cursor='grab';update(e,true)}
   };
-  button.onlostpointercapture=()=>{
-    if(start){start=null;button.style.opacity='';button.style.cursor='grab';window.workbench.highlight(null);}
-  };
+  button.onlostpointercapture=button.onpointercancel=cancel;
   button.addEventListener('click',e=>{if(dragging)e.stopImmediatePropagation()},true);
 }
 function pane(){
@@ -237,6 +262,13 @@ copyCli.onclick=async()=>{
 versionButton.onclick=()=>window.workbench.about(document.body.classList.contains('has-update'));
 let saveTimer;
 window.workbench.command(({action,id,x,y,badge,cli,version,connected,tabs,ids,info,ok})=>{
+  if(action==='project-list'){if(!standby)projects.update(info);return}
+  if(action==='project-error'){projects.message(info);return}
+  if(action==='project-open'){
+    activateAfterLayout=id;
+    if(info==='tab')addTab(focused,id);else split(focused,info,id);
+    return;
+  }
   if(action==='reopened'){addTab(focused,id);return}
   if(action==='undo-tab'||action==='undo-window'){window.workbench.reopen(action.slice(5));return}
   if(action==='save-workspace'){flushLayout();window.workbench.save();return}
@@ -246,7 +278,7 @@ window.workbench.command(({action,id,x,y,badge,cli,version,connected,tabs,ids,in
     saveTimer=setTimeout(()=>{label.textContent='Code Workbench · 试用版'},1800);return;
   }
   if(action==='start-window'&&standby){
-    standby=false;addTab(main.firstChild,id);flushLayout();return;
+    standby=false;addTab(main.firstChild,id);flushLayout();projects.load();return;
   }
   if(action==='task'){
     const b=main.querySelector(`[data-tab-id="${id}"]`);if(!b)return;
@@ -276,7 +308,7 @@ window.workbench.command(({action,id,x,y,badge,cli,version,connected,tabs,ids,in
   }
   const p=[...document.querySelectorAll('.pane')].find(item=>item.tabs.includes(id))||focused;
   if(action==='sent'){if(p.tabs.includes(id))closeTab(p,id);return}
-  if(action==='preview'){window.workbench.highlight(landing(x,y)?.rect);return}
+  if(action==='preview'){window.workbench.highlight(landing(x,y)?.rect,info);return}
   if(action==='receive'){moveTab(null,id,landing(x,y)||{pane:focused});return}
   if(id && !p.tabs.includes(id))return;
   switch(action){
@@ -298,7 +330,7 @@ window.workbench.command(({action,id,x,y,badge,cli,version,connected,tabs,ids,in
       p.style.flex='';main.replaceChildren(p);select(p,id||p.active);break;
   }
 });
-const sidebar=createSidebar();
+const sidebar=createSidebar(),projects=createProjects();
 main.append(pane());
 const initialTree=window.workbench.initialTree();
 if(standby){

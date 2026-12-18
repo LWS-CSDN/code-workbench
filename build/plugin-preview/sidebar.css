@@ -36,3 +36,19 @@ aside button{padding:0;display:flex;align-items:center;justify-content:center;co
 [data-projects=false] #sessions [data-action=session]{height:calc(2em + 8px)}
 #grip{position:absolute;right:-1px;top:0;bottom:0;width:5px;cursor:col-resize;touch-action:none}
 #grip:hover,#grip.drag{background:var(--accent)}
+#sessions{max-height:38%;min-height:36px}
+.projectBar,.projectHead,.pastChat{display:flex;align-items:center;gap:3px}
+.projectBar{border-top:1px solid var(--line);padding:6px 0 4px 4px;color:var(--muted);font-size:12px;flex:none}
+.projectBar strong{margin-right:auto;font-weight:500}.projectBar button,.projectHead button{height:26px;padding:0 4px}
+#addProject{color:var(--accent);font-size:12px}#refreshProjects{font-size:17px}
+#projectList{flex:1;min-height:34px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#projectList .projectName{flex:1;justify-content:flex-start;gap:5px;color:var(--text);text-align:left;font-weight:500;min-width:0}
+.projectName:before{content:'›';color:var(--muted);font-size:16px}.projectName[aria-expanded=true]:before{transform:rotate(90deg)}
+.projectName[data-pinned=true]:before{content:'★';transform:none;color:#f3bd58;font-size:12px}
+#projectList span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+#projectList small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+#projectList .pastChat{width:100%;height:29px;padding:0 5px 0 16px;text-align:left;color:var(--text);gap:6px;font-size:.95em}
+#projectList .pastChat:hover{background:var(--selected);color:var(--accent)}
+.dateLabel,.projectNote,#projectMessage{color:var(--muted);font-size:12px;padding:5px 4px 3px 16px;line-height:1.5}
+.projectNote,#projectMessage{padding-left:5px}#projectMessage{color:#fbbf24}.projectMore{width:100%;height:26px;font-size:12px}
+@media(max-height:540px){#sessions{max-height:18%;min-height:22px}#showHistory{height:25px}.projectBar{padding-block:1px}#settingsLink{display:none}}

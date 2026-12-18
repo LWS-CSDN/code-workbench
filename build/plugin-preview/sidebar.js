@@ -58,10 +58,10 @@ function createSidebar(){
   search.onkeydown=e=>{
     if(e.isComposing)return;
     if(e.key==='Enter')list.querySelector('button')?.click();
-    if(e.key==='Escape'){search.value='';render()}
+    if(e.key==='Escape'){search.value='';search.dispatchEvent(new Event('input'))}
   };
   el('toggleSide').onclick=el('fold').onclick=toggle;
-  el('newChat').onclick=el('createChat').onclick=()=>{search.value='';expand(true);addTab(focused)};
+  el('newChat').onclick=el('createChat').onclick=()=>{search.value='';search.dispatchEvent(new Event('input'));addTab(focused)};
   el('terminal').onclick=e=>menu(e,'terminal',focused.active);
   el('showHistory').onclick=()=>el('history').click();
   el('settingsLink').onclick=()=>el('sideSettings').click();

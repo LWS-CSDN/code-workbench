@@ -12,6 +12,7 @@ function workspace(nextURL,allowed,stop,updates){
   const {nativeTheme}=require('electron');
   if(!nativeTheme.shouldUseHighContrastColors)nativeTheme.themeSource='dark';
   const windows=new Set();
+  const attachProjects=require('./project-menu.cjs').projectMenu(windows);
   const {route,resume,store}=require('./restore.cjs');
   const saved=store(require('electron').app.getPath('userData'));
   const journal=require('./recovery.cjs').recovery();
@@ -26,7 +27,9 @@ function workspace(nextURL,allowed,stop,updates){
       if(old?.draft&&old.session===r.session&&old.dir===r.dir)r.draft=old.draft;
     }
   }
-  let serial=restore?.serial||0, highlighted;
+  const hud=require('./snap-overlay.cjs')();
+  const {screen}=require('electron'),{desktop}=require('./snap.js');
+  let serial=restore?.serial||0, highlighted,previewTicket=0,dragOwner;
   const snapshots=new Map();
   // One blank local shell per workspace, never a background chat or a drag target.
   let spare,refill;
@@ -57,7 +60,8 @@ function workspace(nextURL,allowed,stop,updates){
     saved.save(version,state,journal.save()?journal.checkpoint:undefined);
     return ()=>saved.clear();
   });
-  function clearHighlight(){
+  function clearHighlight(keepHud=false){
+    if(!keepHud)hud.hide();
     if(highlighted && !highlighted.win.isDestroyed())for(const layer of highlighted.layers)highlighted.win.contentView.removeChildView(layer);
     highlighted=null;
   }
@@ -68,13 +72,19 @@ function workspace(nextURL,allowed,stop,updates){
       stage.win=win;win.standby=true;
       win.once('closed',()=>{if(spare===stage)spare=null});
     }
+    function place(bounds){
+      if(!bounds)return;
+      win.setMinimumSize(Math.min(430,bounds.width),Math.min(400,bounds.height));
+      win.setBounds(bounds);
+    }
+    place(incoming?.snapBounds);
     win.removeMenu();
     const shell=win.webContents,views=new Map();
     if(prior && win.isVisible()){
       const {workArea:a}=require('electron').screen.getDisplayMatching(prior.bounds);
-      const width=Math.min(a.width,Math.max(430,prior.bounds.width));
-      const height=Math.min(a.height,Math.max(400,prior.bounds.height));
-      win.setBounds({width,height,x:Math.max(a.x,Math.min(prior.bounds.x,a.x+a.width-width)),y:Math.max(a.y,Math.min(prior.bounds.y,a.y+a.height-height))});
+      const width=Math.min(a.width,Math.max(320,prior.bounds.width));
+      const height=Math.min(a.height,Math.max(260,prior.bounds.height));
+      place({width,height,x:Math.max(a.x,Math.min(prior.bounds.x,a.x+a.width-width)),y:Math.max(a.y,Math.min(prior.bounds.y,a.y+a.height-height))});
       if(prior.maximized)win.maximize();
     }
     shell.ipc.on('initial-tree',e=>{e.returnValue=prior?.tree||null});
@@ -85,6 +95,14 @@ function workspace(nextURL,allowed,stop,updates){
       return {tree,routes,bounds:win.getNormalBounds(),maximized:win.isMaximized()};
     };
     const reopen=new Map();
+    attachProjects(win,(previous,target)=>{
+      const id=++serial;
+      if(target==='window'){
+        create(null,{tree:{tabs:[id],active:id,current:true},routes:{[id]:previous},bounds:win.getNormalBounds()}).catch(()=>{if(!win.isDestroyed())shell.send('command',{action:'project-error',info:'新窗口加载失败'})});
+      }else{
+        reopen.set(id,previous);shell.send('command',{action:'project-open',id,info:target});
+      }
+    });
     function register(){windows.add(win);snapshots.set(win,snapshot);journal.track(win,views)}
     shell.ipc.on('reopen',(_,kind)=>{
       if(win.isDestroyed()||win.standby)return;
@@ -116,12 +134,24 @@ function workspace(nextURL,allowed,stop,updates){
     if(incoming)pending.set(incoming.id,incoming);
     const layers=Array.from({length:5},()=>new View());
     shell.ipc.on('next-tab-id',event=>{event.returnValue=++serial});
-    shell.ipc.on('highlight',(_,rect)=>{
-      clearHighlight();
-      if(!rect)return;
+    shell.ipc.on('drag-displays',e=>{
+      e.returnValue={origin:win.getContentBounds(),areas:screen.getAllDisplays().map(({bounds,workArea})=>({bounds,workArea}))};
+      hud.prepare();
+    });
+    shell.ipc.on('highlight',(_,rect,ticket)=>{
+      if(win.isDestroyed()||ticket!==undefined&&ticket!==previewTicket)return;
+      if(ticket===undefined){previewTicket++;dragOwner=rect?win:null}
+      if(!rect){clearHighlight();return}
       const bounds=Object.fromEntries(['x','y','width','height'].map(k=>[k,Math.round(rect[k])]));
-      if(bounds.width<=0 || bounds.height<=0)return;
+      if(bounds.width<=0||bounds.height<=0){clearHighlight();return}
+      const key=JSON.stringify([bounds,rect.ratio]);
+      if(highlighted?.win===win&&highlighted.key===key)return;
+      clearHighlight(true);
       const {x,y,width:w,height:h}=bounds;
+      if(w>42&&h>28){
+        const origin=win.getContentBounds(),width=Math.min(w,172),height=Math.min(h,92);
+        hud.show({x:origin.x+x+Math.round((w-width)/2),y:origin.y+y+Math.round((h-height)/2),width,height},rect.ratio,false,!!rect.vertical);
+      }else hud.hide();
       const boxes=[[x,y,w,h]];
       if(w>5&&h>5)boxes.push([x,y,w,3],[x,y+h-3,w,3],[x,y,3,h],[x+w-3,y,3,h]);
       const visible=layers.slice(0,boxes.length);
@@ -130,30 +160,39 @@ function workspace(nextURL,allowed,stop,updates){
         layer.setBackgroundColor(i===0&&boxes.length>1?'#509aff70':'#91bfff');
         layer.setBounds({x,y,width,height});win.contentView.addChildView(layer);
       });
-      highlighted={win,layers:visible};
+      highlighted={win,layers:visible,key};
     });
     shell.ipc.on('outside',(_, {id,x,y,drop})=>{
       if(win.isDestroyed()||!views.has(id))return;
       const origin=win.getContentBounds();
-      const point={x:origin.x+x,y:origin.y+y};
+      const point={x:Math.round(origin.x+x),y:Math.round(origin.y+y)};
+      const snap=desktop(point,screen.getDisplayNearestPoint(point));
+      dragOwner=drop?null:win;
+      ++previewTicket;
+      if(drop)clearHighlight();
+      if(snap){
+        if(drop)transferTab(id,null,point,snap.bounds);
+        else{clearHighlight(true);hud.show(snap.bounds,snap.ratio,true);prepareShell()}
+        return;
+      }
       const target=[...windows].reverse().find(other=>{
         if(other===win || !other.isVisible() || other.isMinimized())return false;
         const b=other.getContentBounds();
         return point.x>=b.x && point.y>=b.y && point.x<b.x+b.width && point.y<b.y+b.height;
       });
       if(!drop){
-        if(target){const b=target.getContentBounds();target.webContents.send('command',{action:'preview',id,x:point.x-b.x,y:point.y-b.y})}
-        else prepareShell();
+        if(target){const b=target.getContentBounds();target.webContents.send('command',{action:'preview',id,x:point.x-b.x,y:point.y-b.y,info:previewTicket})}
+        else{clearHighlight();prepareShell()}
         return;
       }
       transferTab(id,target,point);
     });
-    function transferTab(id,target,point){
+    function transferTab(id,target,point,snapBounds){
       const view=views.get(id);
       if(!view||view.webContents.isDestroyed()||lending.has(id))return;
       // The destination can display the live chat before its own renderer starts.
       // Keep the source tab until layout acknowledges the handoff.
-      const transfer={id,preview(destination){
+      const transfer={id,snapBounds,preview(destination){
         const bounds=view.getBounds(),visible=view.active&&!!view.ready;
         lending.add(id);
         win.contentView.removeChildView(view);
@@ -194,11 +233,11 @@ function workspace(nextURL,allowed,stop,updates){
       if(!view.webContents.isDestroyed())view.webContents.close();
     }
     win.once('closed',()=>{
-      if(highlighted?.win===win)clearHighlight();
+      if(highlighted?.win===win||dragOwner===win){previewTicket++;dragOwner=null;clearHighlight()}
       if(!windows.delete(win))return;
       for(const id of views.keys())remove(id);
       if(!windows.size){
-        clearTimeout(refill);refill=null;
+        hud.destroy();clearTimeout(refill);refill=null;
         if(spare?.win&&!spare.win.isDestroyed())spare.win.destroy();
         stop();
       }
@@ -253,6 +292,7 @@ function workspace(nextURL,allowed,stop,updates){
       shell.once('did-finish-load',()=>{win.shellReady=true});
       shell.once('render-process-gone',()=>{if(win.standby&&!win.isDestroyed())win.destroy()});
       stage.commit=transfer=>{
+        place(transfer?.snapBounds);
         win.standby=false;stage.committed=true;register();
         const id=transfer?.id??++serial;
         if(transfer){
